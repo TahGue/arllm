@@ -1,0 +1,193 @@
+"""Profile the Tashkeela corpus and write a document-level split.
+
+Usage:
+    uv run python scripts/tashkeela_profile.py [--root PATH] [--workers N]
+
+Writes:
+    reports/tashkeela_profile.json   per-document and per-subset counts
+    reports/tashkeela_profile.md     human-readable summary
+    configs/splits/tashkeela_v0.3.json  doc_id -> train/val/test
+
+Only counts and file names are written, never corpus text (the text may not be
+redistributed; see data/licenses.yaml).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import time
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+from arllm.data import tashkeela
+from arllm.data.profile import profile_text
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def _profile(doc: tashkeela.Document) -> tuple[str, dict[str, int]]:
+    return doc.doc_id, dict(profile_text(doc.read_text()))
+
+
+def _pct(a: int, b: int) -> str:
+    return f"{100 * a / b:.1f}%" if b else "-"
+
+
+def _summary_rows(groups: dict[str, Counter[str]]) -> list[str]:
+    rows = [
+        "| Subset | Docs | Words | Arabic words | Fully voweled | Partly | None | "
+        "Letters voweled | Lines changed by normalize | Latin chars | Bad bytes |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for name, c in groups.items():
+        aw = c["arabic_words"]
+        rows.append(
+            f"| {name} | {c['docs']} | {c['words']:,} | {aw:,} | "
+            f"{_pct(c['arabic_words_full'], aw)} | {_pct(c['arabic_words_partial'], aw)} | "
+            f"{_pct(c['arabic_words_none'], aw)} | "
+            f"{_pct(c['voweled_letters'], c['arabic_letters'])} | "
+            f"{_pct(c['lines_changed_by_normalize'], c['lines'])} | "
+            f"{c['latin_chars']:,} | {c['replacement_chars']:,} |"
+        )
+    return rows
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", type=Path, default=tashkeela.DEFAULT_ROOT)
+    ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
+    args = ap.parse_args()
+
+    docs = list(tashkeela.documents(args.root))
+    by_id = {d.doc_id: d for d in docs}
+    t0 = time.time()
+    per_doc: dict[str, dict[str, int]] = {}
+    with ProcessPoolExecutor(args.workers) as pool:
+        for doc_id, counts in pool.map(_profile, docs, chunksize=1):
+            per_doc[doc_id] = counts
+    elapsed = time.time() - t0
+
+    splits = tashkeela.assign_splits(
+        {d: (by_id[d].part.value, per_doc[d].get("words", 0)) for d in per_doc}
+    )
+
+    groups: dict[str, Counter[str]] = {}
+    for doc_id, counts in per_doc.items():
+        d = by_id[doc_id]
+        for key in ("ALL", d.part.value, f"{d.part.value}/{d.subset}", f"split:{splits[doc_id]}"):
+            g = groups.setdefault(key, Counter())
+            g.update(counts)
+            g["docs"] += 1
+    order = sorted(groups, key=lambda k: (k != "ALL", k.startswith("split:"), k))
+    groups = {k: groups[k] for k in order}
+
+    split_words = {
+        part: {
+            s: sum(per_doc[d].get("words", 0) for d in per_doc
+                   if splits[d] == s and by_id[d].part.value == part)
+            for s in ("train", "val", "test")
+        }
+        for part in sorted({d.part.value for d in docs})
+    }  # fmt: skip
+
+    reports = REPO / "reports"
+    reports.mkdir(exist_ok=True)
+    (reports / "tashkeela_profile.json").write_text(
+        json.dumps(
+            {
+                "skipped_files": tashkeela.skipped_files(args.root),
+                "groups": {k: dict(v) for k, v in groups.items()},
+                "documents": {
+                    d: {
+                        "part": by_id[d].part.value,
+                        "subset": by_id[d].subset,
+                        "split": splits[d],
+                        **per_doc[d],
+                    }
+                    for d in sorted(per_doc)
+                },
+            },
+            ensure_ascii=False,
+            indent=1,
+        ),
+        encoding="utf-8",
+    )
+
+    split_dir = REPO / "configs" / "splits"
+    split_dir.mkdir(parents=True, exist_ok=True)
+    (split_dir / "tashkeela_v0.3.json").write_text(
+        json.dumps(
+            {
+                "source": "tashkeela",
+                "method": "arllm.data.tashkeela.assign_splits (word-balanced per part, "
+                "salt tashkeela-v0.3, val 5%, test 5%)",
+                "words_per_split": split_words,
+                "splits": dict(sorted(splits.items())),
+            },
+            ensure_ascii=False,
+            indent=1,
+        ),
+        encoding="utf-8",
+    )
+
+    top_docs = sorted(per_doc.items(), key=lambda kv: -kv[1].get("words", 0))[:10]
+    least_voweled = sorted(
+        (kv for kv in per_doc.items() if kv[1].get("arabic_words", 0) > 1000),
+        key=lambda kv: kv[1].get("arabic_words_full", 0) / kv[1]["arabic_words"],
+    )[:15]
+    md = [
+        "# Tashkeela v0.3 profile",
+        "",
+        f"Generated by `scripts/tashkeela_profile.py` in {elapsed:.0f} s with "
+        f"{args.workers} workers. Counts only; no corpus text.",
+        "",
+        "Word vowelling classes: **full** = every letter that needs a mark has one (long-vowel "
+        "letters exempt, last letter may be bare); **partly** = some marks; **none** = no marks.",
+        "",
+        *_summary_rows(groups),
+        "",
+        "## Split (words)",
+        "",
+        "| Part | Train | Val | Test |",
+        "|---|---|---|---|",
+        *[
+            f"| {p} | {w['train']:,} | {w['val']:,} ({_pct(w['val'], sum(w.values()))}) | "
+            f"{w['test']:,} ({_pct(w['test'], sum(w.values()))}) |"
+            for p, w in split_words.items()
+        ],
+        "",
+        "## Largest documents",
+        "",
+        "| Document | Words | Fully voweled |",
+        "|---|---|---|",
+        *[
+            f"| {d} | {c['words']:,} | {_pct(c.get('arabic_words_full', 0), c['arabic_words'])} |"
+            for d, c in top_docs
+        ],
+        "",
+        "## Least-voweled documents (> 1,000 Arabic words)",
+        "",
+        "| Document | Arabic words | Fully voweled | No marks |",
+        "|---|---|---|---|",
+        *[
+            f"| {d} | {c['arabic_words']:,} | "
+            f"{_pct(c.get('arabic_words_full', 0), c['arabic_words'])} | "
+            f"{_pct(c.get('arabic_words_none', 0), c['arabic_words'])} |"
+            for d, c in least_voweled
+        ],
+        "",
+        "## Skipped files",
+        "",
+        *[f"- {s}" for s in tashkeela.skipped_files(args.root)],
+        "",
+    ]
+    (reports / "tashkeela_profile.md").write_text("\n".join(md), encoding="utf-8")
+    print(f"profiled {len(per_doc)} docs in {elapsed:.0f}s -> reports/tashkeela_profile.md")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

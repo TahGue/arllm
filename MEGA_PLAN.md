@@ -285,7 +285,8 @@ Produce `reports/phase0_gate.md` with:
 
 ### P1.1 Data (week 1)
 - P1.1.1 Build `d1` dataset: 50–200M words diacritized (Quran, Tashkeela, vowelized children's text where licensed).
-- P1.1.2 Dedup (exact + MinHash near-dup), split by *document* into train/val/test (no verse/page leakage).
+- P1.1.2 Dedup (exact + MinHash near-dup), split by *document* into train/val/test (no verse/page leakage). Tashkeela split done: ADR-003, `configs/splits/tashkeela_v0.3.json`.
+- P1.1.2b Remove the Fadel et al. benchmark's val/test lines from our training data before reporting DER on it (they come from Tashkeela; see ADR-003).
 - P1.1.3 Special held-out sets:
   - `newwords`: (root, pattern) pairs whose surface forms are removed from train, but both root and pattern appear elsewhere. ~2k items.
   - `plurals`: ~1k singular → broken plural pairs, plurals' patterns seen in train but not with these roots.
