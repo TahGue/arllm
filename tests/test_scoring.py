@@ -80,5 +80,19 @@ def test_tatweel_hamza_gets_seat() -> None:
     assert to_imlai_candidates("سَيِّـَٔاتِ")[0] == "سيئات"
 
 
+def test_madd_sign_is_not_hamza() -> None:
+    assert to_imlai_candidates("جَزَآءُ")[0] == "جزاء"
+    assert to_imlai_candidates("وَمَآ")[0] == "وما"
+    assert to_imlai_candidates("يَدْعُوٓا۟")[0] == "يدعوا"
+
+
+def test_dotless_ya_restored() -> None:
+    assert to_imlai_candidates("فِى")[0] == "في"
+    assert to_imlai_candidates("شَىْءٍ")[0] == "شيء"
+    assert to_imlai_candidates("يَأْتِى")[0] == "يأتي"
+    assert to_imlai_candidates("عَلَى")[0] == "على"  # real alif maqsura stays
+    assert to_imlai_candidates("مُوسَىٰ")[0] == "موسى"
+
+
 def test_small_waw_dropped() -> None:
     assert to_imlai_candidates("بِهِۦ")[0] == "به"

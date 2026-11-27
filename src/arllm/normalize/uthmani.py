@@ -88,9 +88,54 @@ DAGGER_DROP_STEMS = (
 )  # fmt: skip
 
 
+def _madd_sign(text: str) -> str:
+    """Drop the Uthmani madd sign (U+0653) except on a word-initial alif.
+
+    In Uthmani the sign marks a long vowel (جَزَآءُ، وَمَآ، يَدْعُوٓا), not hamza + alif, so
+    آ inside or at the end of a word is plain ا in Imla'i.
+    """
+    text = unicodedata.normalize("NFD", text)  # آ -> ا + U+0653
+    out = []
+    for i, ch in enumerate(text):
+        if ch == _MADDA_MARK and not (i == 1 and text[0] == chars.ALEF):
+            continue
+        out.append(ch)
+    return unicodedata.normalize("NFC", "".join(out))
+
+
+def _dotless_ya(text: str) -> str:
+    """Uthmani writes ي without dots in places (فِى، شَىْء، يَأْتِى). Restore it.
+
+    ى becomes ي when it carries a mark, is followed by another letter, or follows a kasra.
+    A bare final ى after fatha (عَلَى، مُوسَى) is a real alif maqsura and stays.
+    """
+    out = list(text)
+    for i, ch in enumerate(out):
+        if ch != chars.ALEF_MAQSURA:
+            continue
+        j = i + 1
+        marks = ""
+        while j < len(out) and unicodedata.combining(out[j]):
+            marks += out[j]
+            j += 1
+        k = i - 1
+        prev_marks = ""
+        while k >= 0 and unicodedata.combining(out[k]):
+            prev_marks += out[k]
+            k -= 1
+        if chars.DAGGER_ALIF in marks:
+            continue  # ىٰ is handled by _dagger (عَلَىٰ، ٱلتَّوْرَىٰةَ)
+        has_vowel = bool(set(marks) - {chars.SMALL_YA})
+        if has_vowel or j < len(out) or chars.KASRA in prev_marks:
+            out[i] = chars.YA
+    return "".join(out)
+
+
 def to_imlai_candidates(word: str) -> list[str]:
     """Undiacritized Imla'i spelling candidates for one Uthmani word, most likely first."""
     text = unicodedata.normalize("NFC", word)
+    text = _madd_sign(text)
+    text = _dotless_ya(text)
     text = _tatweel_hamza(text)
     text = text.replace(chars.SMALL_WAW, "").replace(chars.SMALL_YA, "")
     results: list[str] = []

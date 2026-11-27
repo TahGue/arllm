@@ -180,7 +180,8 @@ sources:
       Boudchiche, Mazroui, Ould Abdallahi Ould Bebah, Lakhouaja, Boudlal (2017), "AlKhalil Morpho
       Sys 2: A robust Arabic morpho-syntactic analyzer", Journal of King Saud University -
       Computer and Information Sciences 29, 141-146. https://doi.org/10.1016/j.jksuci.2016.05.002
-    verified: false
+    verified: true
+    verified_by: Tahar Guemir, 2026-11-27 (read the reviewed summary)
     reviewed_by: Claude, 2026-11-27, from the official source zip (AlkhalilMorphSys2.zip, 2024-02-03)
     notes: >
       The source zip (10.9 MB, sha256 in data/raw/alkhalil/MANIFEST.tsv) bundles the GPL v3

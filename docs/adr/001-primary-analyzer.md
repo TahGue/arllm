@@ -49,7 +49,41 @@ Scoring rules to apply before filling the table:
 | Analyzer | Root acc. (top) | Root in any analysis | No-root agreement | Lemma (top) | Words/s | License OK? |
 |---|---|---|---|---|---|---|
 | CAMeL Tools 1.6.0, msa-r13 + MLE | **90.0%** | 95.5% | 95.5% | 79.0% | ~1,600 (with disambiguation) | Yes (MIT + GPL v2), verified |
-| AlKhalil 2 | | | | | | License unknown |
+| AlKhalil 2 (priority ranking only) | 69.7% | **98.1%** | 26.3% | 63.4% | n/a (JVM batch) | Yes (GPL v3), verified |
+| **Hybrid: AlKhalil roots, CAMeL in-context choice** | **87.1%** | 98.1% | 96.4% | 84.4% | both | both |
+
+Exact-letter roots (no `#` wildcard), tuning sample (seed 0) / unseen dev sample (seed 1):
+
+| Method | Seed 0 | Seed 1 (unseen) |
+|---|---|---|
+| CAMeL + `arllm.morph.weak_radicals` | 85.2% | 87.6% |
+| AlKhalil alone (highest priority) | 69.7% | 69.9% |
+| **Hybrid** | **87.1%** | **88.5%** |
+| AlKhalil, right root anywhere in its analyses (ceiling) | 98.1% | 97.9% |
+
+Reports: `reports/analyzer_scores/alkhalil2.md`, `alkhalil2_dev.md`, `camel_msa_r13.md`,
+`camel_msa_r13_dev.md`. CAMeL rows above were rerun after the converter fixes below (lemma
+79.0% → 84.4%).
+
+What the AlKhalil run taught us:
+- **AlKhalil has the right answer almost always (98%) but cannot choose it.** It has no
+  in-context disambiguation; its `priority` only ranks verbs (nouns all get 0), and it offers
+  rooted readings for function words (مَنّ for من), so alone it scores 70%.
+- **The hybrid** keeps the AlKhalil analyses that agree with CAMeL on "has a root", then the
+  one whose lemma matches CAMeL's in-context lemma. It beats CAMeL with resolved `#` by about
+  1–2 points and gives real radicals and traditional فعل patterns (يَفْعُلُ، مُفْعَل) directly.
+- **The 95% gate is a selection problem**, not a coverage problem: a trained chooser over
+  AlKhalil's candidates (features: CAMeL's choice, context, priority) has a 98% ceiling.
+- **Convention mapping:** AlKhalil gives الله (اسم الجلالة) no root; QAC gives اله. Mapped
+  explicitly in `scripts/score_alkhalil.py`. 27 of 1,000 sample words are الله.
+- **Converter fixes found through AlKhalil** (it is strict about spelling where CAMeL is
+  lenient): the Uthmani madd sign is not hamza (جَزَآءُ → جزاء, وَمَآ → وما), and Uthmani
+  writes ي without dots (فِى → في, شَىْء → شيء). AlKhalil no-analysis fell 6.7% → 0.8%.
+
+## Recommendation (pending your decision)
+Use the **hybrid** as the Phase 0 analyzer: AlKhalil for candidates (real radicals, patterns),
+CAMeL for in-context choice. Next step toward the gate: a small learned chooser over
+AlKhalil's candidates, trained on QAC verses outside the two evaluation samples.
 
 Full report: `reports/analyzer_scores/camel_msa_r13.md` (2026-11-27, `scripts/score_camel.py`,
 v0 Uthmani→Imla'i converter). Pattern accuracy cannot be scored: QAC has no pattern tags.

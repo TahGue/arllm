@@ -7,23 +7,23 @@
 | Metric | Value |
 |---|---|
 | Root, top analysis (`#` matches any weak/hamza radical) | **91.5%** |
-| Top roots containing `#` (weak radical not identified) | 45.5% |
+| Top roots containing `#` (weak radical not identified) | 45.2% |
 | Root, top analysis (weak letters merged) | 91.5% |
 | Root in any analysis (upper bound for a better disambiguator) | 95.7% |
 | Root in any analysis (weak letters merged) | 95.7% |
 | **Root, top analysis, exact letters (`#` resolved, ADR-001)** | **87.6%** |
 | Root in any analysis, exact letters | 92.2% |
-| Top roots still containing `#` after resolution | 1 of 310 |
-| Words without a root where CAMeL also gives none | 95.1% |
-| Lemma, top analysis (undiacritized) | 78.6% |
+| Top roots still containing `#` after resolution | 1 of 307 |
+| Words without a root where CAMeL also gives none | 95.4% |
+| Lemma, top analysis (undiacritized) | 84.5% |
 | Words with no analysis at all | 2.3% |
-| Speed (analyze + disambiguate, verse context) | 1,703 words/s |
+| Speed (analyze + disambiguate, verse context) | 1,710 words/s |
 
-Outcomes: ok 599, no_root_ok 328, wrong_root 29, no_analysis 20, no_root_but_predicted 17, root_missing 7
+Outcomes: ok 599, no_root_ok 329, wrong_root 28, no_analysis 20, no_root_but_predicted 16, root_missing 8
 
 Right with `#` but wrong after resolution: weak_letter_only 25. Weak-radical table built from 8,516 (root, lemma) pairs in 0.2 s (`arllm.morph.weak_radicals`).
 
-Wrong or missing root by QAC part of speech: N 28, V 19, T 1, PN 1
+Wrong or missing root by QAC part of speech: N 27, V 19, T 1, PN 1
 
 Pattern accuracy is not measured: QAC has no pattern (wazn) tags.
 

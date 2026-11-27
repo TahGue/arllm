@@ -13,13 +13,13 @@
 | Root in any analysis (weak letters merged) | 95.5% |
 | **Root, top analysis, exact letters (`#` resolved, ADR-001)** | **85.2%** |
 | Root in any analysis, exact letters | 90.8% |
-| Top roots still containing `#` after resolution | 0 of 308 |
-| Words without a root where CAMeL also gives none | 95.5% |
-| Lemma, top analysis (undiacritized) | 79.0% |
+| Top roots still containing `#` after resolution | 0 of 305 |
+| Words without a root where CAMeL also gives none | 96.4% |
+| Lemma, top analysis (undiacritized) | 84.4% |
 | Words with no analysis at all | 1.9% |
-| Speed (analyze + disambiguate, verse context) | 1,708 words/s |
+| Speed (analyze + disambiguate, verse context) | 1,723 words/s |
 
-Outcomes: ok 579, no_root_ok 341, wrong_root 40, no_analysis 16, no_root_but_predicted 16, root_missing 8
+Outcomes: ok 579, no_root_ok 344, wrong_root 40, no_analysis 16, no_root_but_predicted 13, root_missing 8
 
 Right with `#` but wrong after resolution: weak_letter_only 31. Weak-radical table built from 8,516 (root, lemma) pairs in 0.2 s (`arllm.morph.weak_radicals`).
 
