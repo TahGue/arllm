@@ -37,6 +37,7 @@ class Source:
     commercial: str
     verified: bool
     reviewed_by: str = ""
+    verified_by: str = ""
     notes: str = ""
 
 

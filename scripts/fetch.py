@@ -26,6 +26,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("source_id")
     ap.add_argument("url")
+    ap.add_argument("--name", help="file name to save as (default: last useful URL segment)")
     args = ap.parse_args()
 
     sources = licenses.load()
@@ -41,7 +42,14 @@ def main() -> int:
         )
         return 1
 
-    name = Path(urllib.parse.urlparse(args.url).path).name or "download"
+    # SourceForge links end in ".../<file>/download"; use the segment before it.
+    parts = [p for p in urllib.parse.urlparse(args.url).path.split("/") if p]
+    if parts and parts[-1] == "download":
+        parts = parts[:-1]
+    name = args.name or (parts[-1] if parts else "download")
+    if Path(name).name != name or name in ("", ".", ".."):
+        print(f"bad file name: {name!r}", file=sys.stderr)
+        return 1
     out_dir = RAW_DIR / src.id
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / name
@@ -55,7 +63,7 @@ def main() -> int:
     line = f"{name}\t{sha.hexdigest()}\t{args.url}\t{dt.date.today().isoformat()}\n"
     with (out_dir / "MANIFEST.tsv").open("a", encoding="utf-8") as m:
         m.write(line)
-    print(f"saved {out} ({out.stat().st_size} bytes, sha256 {sha.hexdigest()[:12]}…)")
+    print(f"saved {out} ({out.stat().st_size} bytes, sha256 {sha.hexdigest()[:12]}...)")
     return 0
 
 

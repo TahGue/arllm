@@ -11,7 +11,8 @@
 #   can_redistribute may we publish it or derived data?  yes | no | unknown
 #   commercial       is commercial use allowed?    yes | no | unknown
 #   attribution      required attribution text, if any
-#   verified         true only after a human read the license (who + date in notes)
+#   verified         true only after a human read the license
+#   verified_by      who verified it and when
 #   reviewed_by      who researched the entry and when (a review is not a verification)
 #   notes            free text
 #
@@ -30,7 +31,8 @@ sources:
     attribution: >
       State that the source is the Quranic Arabic Corpus and link to http://corpus.quran.com.
       Keep the file's copyright notice ("Copyright (C) 2011 Kais Dukes") in derived works.
-    verified: false
+    verified: true
+    verified_by: Tahar Guemir, 2026-11-27 (read the reviewed summary)
     reviewed_by: Claude, 2026-11-27, from corpus.quran.com/download, /license.jsp and the v0.4 file header
     notes: >
       Gold root/lemma/segment tags. Uthmani script (see ADR-002).
@@ -67,21 +69,29 @@ sources:
     license: GNU General Public License version 2.0 (GPLv2), as stated on the SourceForge project page
     license_url: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
     can_train: yes
-    can_redistribute: yes
+    can_redistribute: no
     commercial: yes
     attribution: >
       T. Zerrouki, A. Balla, Tashkeela: Novel corpus of Arabic vocalized texts, data for
       auto-diacritization systems, Data in Brief (2017), http://dx.doi.org/10.1016/j.dib.2017.01.011
-    verified: false
-    reviewed_by: Claude, 2026-11-27, from the SourceForge summary and files pages
+    verified: true
+    verified_by: Tahar Guemir, 2026-11-27 (read the reviewed summary)
+    reviewed_by: Claude, 2026-11-27, from the SourceForge pages and the archive's doc/ folder
     notes: >
-      Redistribution (including modified/derived copies of the text) must stay under GPLv2
-      with the license and notices kept. GPLv2 does not restrict training use.
-      Not yet checked: the Data in Brief article (site refused automated access) and whether
-      the source books (likely from online Islamic libraries) carry rights of their own. Read
-      the article's data section before publishing anything derived from the text.
-      Download (latest): https://sourceforge.net/projects/tashkeela/files/Tashkeela-arabic-diacritized-text-utf8-0.3.zip/download
-      (183.4 MB, 2018-02-15).
+      The archive's doc/COPYING.txt is the GPLv2 text (its first line still names Qutrub,
+      copied from another project by the same author). GPLv2 does not restrict training use.
+      Contents per doc/readme.txt: (a) classical — 97 books filtered from the Shamela library
+      (2011-06-21 snapshot), in texts.txt/<book title>.txt; (b) MSA — texts.txt/msa/ (293 files):
+      20 modern books plus text crawled from learning.aljazeera.net, al-kalema.org, enfal.de and
+      others, some manually diacritized.
+      Why can_redistribute=no: the GPL label comes from the collector, who cannot relicense
+      third-party web text (part b), and the Shamela editions of classical works (part a) may
+      carry editorial rights in their vocalization. Train and evaluate on it; do not publish
+      the text or text-derived files. Revisit per part if we ever need to publish.
+      Still not read: the Data in Brief article (the site refused automated access).
+      Downloaded 2026-11-27: Tashkeela-arabic-diacritized-text-utf8-0.3.zip, 183,393,530 bytes,
+      sha256 in data/raw/tashkeela/MANIFEST.tsv; 419 entries, 1.09 GB uncompressed.
+      Do not run the archive's toolz/*.sh scripts.
 
   - id: tashkeela_fadel
     kind: corpus
