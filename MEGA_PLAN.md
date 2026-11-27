@@ -543,7 +543,7 @@ Compute rule: training FLOPs ≈ 6 × N × D. Assume ~40% utilization.
 | ID | Question | Needed by | Default if no answer |
 |---|---|---|---|
 | D1 | What is the "other reason" behind the encoder/decoder layers (translation? dialects? speech? education?) | Phase 4 start | Undiacritized → diacritized + TTS later |
-| D2 | Primary analyzer: CAMeL Tools vs AlKhalil vs own | Week 1 | CAMeL Tools (actively maintained, MIT) |
+| D2 | Primary analyzer: CAMeL Tools vs AlKhalil vs own | Week 1 | **Decided 2026-11-27 (ADR-001):** AlKhalil 2 candidates + CAMeL context + learned chooser; 95.0% exact-letter roots on unseen QAC words |
 | D3 | Release license for model and code. Note: both Phase 0 corpora are GPL (QAC: GPL + "no changes to the file"; Tashkeela: GPLv2), so any *data* we publish that is derived from them (re-mapped tags, cleaned text, possibly vocab files) must stay GPL or not be published at all. Whether model weights trained on GPL text count as derived works is legally unsettled. | Phase 3 | Apache-2.0 code; publish code that rebuilds derived data instead of the data itself; get legal advice before releasing weights |
 | D4 | Do we include Quran text in training *and* use it for evaluation? | Phase 1 | Train on it; evaluate morphology on it; keep a held-out portion of Tashkeela for LM metrics |
 | D5 | Target users of v1 (researchers, educators, app builders)? | Phase 4 | Researchers + educators |

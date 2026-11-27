@@ -1,6 +1,6 @@
 # ADR-001: Primary morphological analyzer
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-27
 - **Plan reference:** MEGA_PLAN P0.1.4, open decision D2
 
@@ -80,10 +80,37 @@ What the AlKhalil run taught us:
   lenient): the Uthmani madd sign is not hamza (جَزَآءُ → جزاء, وَمَآ → وما), and Uthmani
   writes ي without dots (فِى → في, شَىْء → شيء). AlKhalil no-analysis fell 6.7% → 0.8%.
 
-## Recommendation (pending your decision)
-Use the **hybrid** as the Phase 0 analyzer: AlKhalil for candidates (real radicals, patterns),
-CAMeL for in-context choice. Next step toward the gate: a small learned chooser over
-AlKhalil's candidates, trained on QAC verses outside the two evaluation samples.
+## Learned chooser (2026-11-27)
+`arllm.morph.chooser`: logistic regression scoring each AlKhalil candidate, with features
+from the candidate (priority, rank, POS, has-root), agreement with CAMeL's in-context
+analysis (lemma, resolved root, root/no-root, POS), and training statistics (root frequency;
+optionally per-token root memory). Trained on the 49,139 QAC words in verses that contain no
+evaluation word (`scripts/train_chooser.py`, 30 s). Full table: `reports/analyzer_scores/chooser.md`.
+
+| Exact-letter roots (words with a gold root) | Seed 0 (tuning) | Seed 1 (unseen) |
+|---|---|---|
+| CAMeL, `#` resolved | 85.2% | 87.6% |
+| Rule hybrid | 87.1% | 88.5% |
+| **Chooser, no token memory** | **93.9%** | **95.0%** |
+| Chooser, with token memory | 96.6% | 96.5% |
+| Ceiling (a correct candidate exists) | 98.1% | 97.9% |
+
+All words (rooted + rootless) right, seed 1: chooser without memory 95.7%, with memory 96.8%.
+
+Caveats:
+- **Training and evaluation are both Quranic text.** Held-out verses avoid direct leakage,
+  but style and vocabulary are shared. There is no gold for Tashkeela, so accuracy on
+  classical prose and MSA is unmeasured; a small hand-checked Tashkeela sample is needed.
+- **Token memory** mostly re-applies the root a form had elsewhere in the Quran. Report the
+  no-memory figure as the analyzer's quality; use memory only when analyzing the Quran itself.
+- Seed 0 (93.9%) is just under the 95% gate, seed 1 (95.0%) just meets it: the gate is met
+  only at the margin.
+
+## Decision
+**Accepted (2026-11-27):** the Phase 0 analyzer is AlKhalil Morpho Sys 2 for candidates
+(real radicals, traditional patterns) + CAMeL Tools for in-context features + the learned
+chooser (without token memory by default). CAMeL with `arllm.morph.weak_radicals` stays as the
+fallback for the ~1% of words AlKhalil cannot analyze.
 
 Full report: `reports/analyzer_scores/camel_msa_r13.md` (2026-11-27, `scripts/score_camel.py`,
 v0 Uthmani→Imla'i converter). Pattern accuracy cannot be scored: QAC has no pattern tags.
