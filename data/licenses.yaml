@@ -47,20 +47,32 @@ sources:
       ship modified data.
       Download: the site asks for a contact e-mail before the download (manual step; do it
       yourself, then place the file in data/raw/qac/ and record its sha256 in MANIFEST.tsv).
-      The text builds on the Tanzil Quran text, which has its own terms (see tanzil entry).
+      Downloaded 2026-11-27 by Tahar: quranic-corpus-morphology-0.4.txt, 6,309,503 bytes,
+      sha256 a1d12923…8c46 (full hash in data/raw/qac/MANIFEST.tsv). Header terms match the
+      above. 77,429 words, 128,219 segments, 6,236 verses, 1,642 distinct roots.
+      The text builds on the Tanzil Quran text (CC BY-ND 3.0, see tanzil entry); the file's
+      header carries both copyright blocks. Extracts of this file (e.g. our gold sample) are
+      changed copies: keep them in data/interim/, never commit them.
 
   - id: tanzil
     kind: corpus
     name: Tanzil Quran text (basis of the QAC text)
     url: https://tanzil.net/download/
-    license: TODO — Tanzil terms of use (not yet read)
-    license_url: ""
-    can_train: unknown
-    can_redistribute: unknown
-    commercial: unknown
-    attribution: ""
+    license: Creative Commons BY-ND 3.0 Unported (Tanzil Quran Text, Uthmani, v1.0.2)
+    license_url: https://creativecommons.org/licenses/by-nd/3.0/
+    can_train: yes
+    can_redistribute: no
+    commercial: yes
+    attribution: >
+      Indicate the source (Tanzil.info) and link to http://tanzil.info; keep the copyright
+      notice ("Copyright (C) 2008-2009 Tanzil.info") in derived files.
     verified: false
-    notes: Only needed if we use the Tanzil text directly; recorded because QAC depends on it.
+    reviewed_by: Claude, 2026-11-27, from the copyright block in the QAC v0.4 file header
+    notes: >
+      Same pattern as QAC: verbatim copies allowed, "CHANGING IT IS NOT ALLOWED" (ND = no
+      derivatives), use in any website or application with attribution. The QAC file embeds
+      this text, so QAC's attribution must also credit Tanzil. can_redistribute=no means no
+      changed copies (e.g. our Imla'i conversion of the text).
 
   - id: tashkeela
     kind: corpus

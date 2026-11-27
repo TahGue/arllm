@@ -28,8 +28,9 @@ AR_TO_BW: dict[str, str] = {v: k for k, v in BW_TO_AR.items()}
 
 
 def to_arabic(bw: str) -> str:
+    """Spaces pass through: one QAC word (37:130:3, <ilo yaAsiyna) contains a space."""
     try:
-        return "".join(BW_TO_AR[ch] for ch in bw)
+        return "".join(ch if ch == " " else BW_TO_AR[ch] for ch in bw)
     except KeyError as e:
         raise ValueError(f"unknown Buckwalter character {e.args[0]!r} in {bw!r}") from None
 

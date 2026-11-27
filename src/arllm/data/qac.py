@@ -59,8 +59,16 @@ class Word:
         return to_arabic(self.form_bw)
 
     @property
+    def stems(self) -> list[Segment]:
+        """Usually one. 486 words in v0.4 have two: fused function words such as
+        mim~aA (min + maA) or <in~amaA, and one word (20:94:2) with two rooted stems."""
+        return [s for s in self.segments if s.kind == "STEM"]
+
+    @property
     def stem(self) -> Segment | None:
-        return next((s for s in self.segments if s.kind == "STEM"), None)
+        """The main stem: the first stem with a root, else the first stem."""
+        stems = self.stems
+        return next((s for s in stems if s.feature("ROOT")), stems[0] if stems else None)
 
     @property
     def root_bw(self) -> str | None:

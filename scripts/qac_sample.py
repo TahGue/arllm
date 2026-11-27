@@ -2,10 +2,13 @@
 
 Usage:
     uv run python scripts/qac_sample.py data/raw/qac/quranic-corpus-morphology-0.4.txt \
-        --n 1000 --out reports/qac_sample_1000.tsv
+        --n 1000 --out data/interim/qac_sample_1000.tsv
 
 Output columns: location, form (Arabic, Uthmani), root (Arabic, empty if none), lemma (Buckwalter),
 segments (Buckwalter, '+'-joined). Analyzer candidates are scored against this file.
+
+The output is an extract of QAC, whose terms forbid distributing changed copies, so it goes
+to the gitignored data/interim/ folder. Never commit it; commit only scores computed from it.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ def main() -> int:
     ap.add_argument("path", type=Path)
     ap.add_argument("--n", type=int, default=1000)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--out", type=Path, default=Path("reports/qac_sample.tsv"))
+    ap.add_argument("--out", type=Path, default=Path("data/interim/qac_sample.tsv"))
     args = ap.parse_args()
 
     words = list(qac.read(args.path))

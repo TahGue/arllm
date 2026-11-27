@@ -62,10 +62,11 @@ def test_bad_tristate_rejected() -> None:
 
 def test_buckwalter_round_trip() -> None:
     bw = "bisomi {ll~ahi {lr~aHoma`ni"
-    with pytest.raises(ValueError):
-        buckwalter.to_arabic(bw)  # space is not in the table
     for token in bw.split():
         assert buckwalter.to_buckwalter(buckwalter.to_arabic(token)) == token
+    assert buckwalter.to_arabic("<ilo yaAsiyna").count(" ") == 1  # QAC 37:130:3
+    with pytest.raises(ValueError):
+        buckwalter.to_arabic("P")  # Persian letters of the original scheme are not used
 
 
 def test_buckwalter_letters() -> None:
@@ -93,3 +94,17 @@ def test_qac_groups_segments_into_words() -> None:
     assert first.root == "سمو"
     assert first.lemma_bw == "{som"
     assert [s.kind for s in first.segments] == ["PREFIX", "STEM"]
+
+
+def test_qac_root_comes_from_rooted_stem() -> None:
+    lines = [
+        "(1:1:1:1)\tmi\tP\tSTEM|POS:P|LEM:min",
+        "(1:1:1:2)\tm~aA\tREL\tSTEM|POS:REL|LEM:maA",
+        "(1:1:2:1)\tya\tVOC\tSTEM|POS:VOC|LEM:yaA",
+        "(1:1:2:2)\tbona\tN\tSTEM|POS:N|LEM:{bon|ROOT:bny|M|ACC",
+    ]
+    fused, rooted = qac.parse_lines(lines)
+    assert len(fused.stems) == 2
+    assert fused.root is None
+    assert rooted.root_bw == "bny"
+    assert rooted.stem is not None and rooted.stem.tag == "N"
