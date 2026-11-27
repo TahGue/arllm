@@ -127,29 +127,84 @@ sources:
 
   - id: camel_tools
     kind: tool
-    name: CAMeL Tools
+    name: CAMeL Tools (code) v1.6.0
     url: https://github.com/CAMeL-Lab/camel_tools
-    license: TODO — check repo LICENSE and the separate license of each data package (morphology DBs)
-    license_url: ""
-    can_train: unknown
-    can_redistribute: unknown
-    commercial: unknown
-    attribution: ""
+    license: MIT License (Copyright 2018-2026 New York University Abu Dhabi)
+    license_url: https://github.com/CAMeL-Lab/camel_tools/blob/master/LICENSE
+    can_train: yes
+    can_redistribute: yes
+    commercial: yes
+    attribution: >
+      Obeid et al. (2020), "CAMeL Tools: An Open Source Python Toolkit for Arabic Natural
+      Language Processing", LREC 2020, pp. 7022-7032. https://www.aclweb.org/anthology/2020.lrec-1.868
     verified: false
-    notes: Primary analyzer candidate (ADR-001). Data packages may have different terms from the code.
+    reviewed_by: Claude, 2026-11-27, from the repo LICENSE, README, PyPI page and docs
+    notes: >
+      Code only; each data package has its own license (entries below). Needs Python
+      3.11-3.14 (64-bit) and a Rust compiler; tested on Windows 10, dialect ID not available on
+      Windows. Known install failure: camel-kenlm wheel build with CMake 4.0 (issue #155).
+      Analyzer output keys include diac, lex, root, pattern, bw, pos, prc0-prc3, enc0 and
+      inflectional features; clitic values are labels (e.g. Al_det), not literal affixes.
+
+  - id: camel_db_msa_r13
+    kind: lexicon
+    name: CAMeL Tools data package morphology-db-msa-r13 (default MSA analyzer DB) + disambig-mle-calima-msa-r13
+    url: https://github.com/CAMeL-Lab/camel-tools-data
+    license: GPL v2 (as stated in catalogue-1.6.json for both packages)
+    license_url: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+    can_train: yes
+    can_redistribute: yes
+    commercial: yes
+    attribution: Cite CAMeL Tools (see camel_tools entry) and the CALIMA-Star database papers.
+    verified: false
+    reviewed_by: Claude, 2026-11-27, from catalogue-1.6.json in CAMeL-Lab/camel-tools-data
+    notes: >
+      Not yet read: the LICENSE file inside the package zip, and whether r13 derives from LDC data.
+      Running the analyzer and training on its *outputs* is fine. Copying the DB's tables
+      (e.g. extracting its pattern inventory into our repo) makes a derived work that must
+      stay GPLv2. Do NOT use morphology-db-msa-s31: it is LDC-licensed (requires buying SAMA 3.1).
+      BERT disambiguators (disambig-bert-unfactored-*) are MIT.
 
   - id: alkhalil
     kind: tool
-    name: AlKhalil Morpho Sys
-    url: ""
-    license: TODO
+    name: AlKhalil Morpho Sys 2 (official Java release, Oujda NLP Team)
+    url: https://alkhalil.oujda-nlp-team.net/AlKhalil-MorphoSys.php
+    license: TODO — no license text found on the official site or SourceForge
     license_url: ""
     can_train: unknown
     can_redistribute: unknown
     commercial: unknown
-    attribution: ""
+    attribution: >
+      Boudchiche, Mazroui, Ould Abdallahi Ould Bebah, Lakhouaja, Boudlal (2017), "AlKhalil Morpho
+      Sys 2: A robust Arabic morpho-syntactic analyzer", Journal of King Saud University -
+      Computer and Information Sciences 29, 141-146. https://doi.org/10.1016/j.jksuci.2016.05.002
     verified: false
-    notes: Analyzer candidate (ADR-001).
+    reviewed_by: Claude, 2026-11-27, from the official tool page and SourceForge (v1.1 only, 2011)
+    notes: >
+      v2 offered as source zip, JAR and a REST API on the official site; the zip (>10 MB) was
+      not inspected, so a LICENSE file inside it is still possible. Outputs: diacritized forms,
+      proclitic+stem+enclitic, POS, case/mood, lemma and stem with their patterns, root (for
+      derived nouns and verbs). Do not send corpus text to the public REST API (Tashkeela and
+      QAC terms); run it locally. Next step: download the source zip and read its license.
+
+  - id: farahidi
+    kind: tool
+    name: farahidi (third-party pure-Python port of AlKhalil Morpho Sys 2)
+    url: https://github.com/forzagreen/farahidi
+    license: GPL-3.0-or-later (per the repository; its NOTICE says the bundled AlKhalil lexicon "remains under the GPL-3.0")
+    license_url: https://github.com/forzagreen/farahidi/blob/main/NOTICE
+    can_train: yes
+    can_redistribute: yes
+    commercial: yes
+    attribution: Cite the AlKhalil Morpho Sys 2 paper (see alkhalil entry).
+    verified: false
+    reviewed_by: Claude, 2026-11-27, from the repository README and NOTICE
+    notes: >
+      Attractive (pip install, Python 3.11-3.14, returns root, lemma, stem, pattern, POS,
+      clitics, diacritized forms) but very new and small (about 3 stars, 11 commits), and its
+      GPL claim for the AlKhalil data is the port author's, not the original authors'.
+      Treat as untrusted code: read the source before installing, pin the exact commit, and
+      check its output against the official JAR on a sample.
 
   - id: qutrub
     kind: tool

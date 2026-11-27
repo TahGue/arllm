@@ -10,10 +10,25 @@ word. We add our own rules on top; the analyzer only has to be a good first gues
 scored against the Quranic Arabic Corpus gold tags.
 
 ## Options
-1. **CAMeL Tools** — actively maintained Python package, analyzer + diacritizer + disambiguator.
-   Check the separate license of its morphology database.
-2. **AlKhalil Morpho Sys** — strong root/pattern output, Java; harder to integrate.
-3. **Own analyzer from scratch** — full control, but months of work before the first number.
+(Licenses researched 2026-11-27; details and caveats in `data/licenses.yaml`.)
+
+| Option | Code license | Data license | Root | Pattern | Integration | Risk |
+|---|---|---|---|---|---|---|
+| **CAMeL Tools 1.6.0** + `morphology-db-msa-r13` | MIT | GPL v2 | yes (`root`) | yes (`pattern`) | Python; needs Rust; known kenlm build issue | Install on Windows / Py 3.13 untested |
+| **AlKhalil Morpho Sys 2** (official JAR) | not stated | not stated | yes (derived words only) | yes (lemma and stem patterns) | Java; local JAR or REST API | License unknown until the zip is read |
+| **farahidi** (Python port of AlKhalil 2) | GPL-3.0+ | GPL-3.0 (port author's claim) | yes | yes | `pip install`, pure Python | New, tiny project; review code before use |
+| **Own analyzer** | ours | ours | — | — | — | Months before a first number |
+
+Notes:
+- Avoid `morphology-db-msa-s31`: it is LDC-licensed (needs a paid SAMA 3.1 licence).
+- With GPL data, running the analyzer and training on its outputs is fine; copying its tables
+  into our repo (e.g. its pattern list) makes that file GPL. Keep our own pattern inventory
+  derived from QAC + our own rules (MEGA_PLAN P0.3.3), not copied from an analyzer DB.
+- AlKhalil's public REST API must not receive QAC or Tashkeela text; run locally only.
+
+**Recommended order:** install CAMeL Tools first (clear licenses, maintained, root + pattern
+keys). Then AlKhalil via the official JAR once its license is found. Use farahidi only after a
+code review, and cross-check it against the JAR on the gold sample.
 
 ## Evaluation (to fill in, week 1)
 Run each candidate on the same 1,000 QAC words (`scripts/qac_sample.py`):
