@@ -171,23 +171,27 @@ sources:
     kind: tool
     name: AlKhalil Morpho Sys 2 (official Java release, Oujda NLP Team)
     url: https://alkhalil.oujda-nlp-team.net/AlKhalil-MorphoSys.php
-    license: TODO — no license text found on the official site or SourceForge
-    license_url: ""
-    can_train: unknown
-    can_redistribute: unknown
-    commercial: unknown
+    license: GNU General Public License v3 (full text shipped in the source as src/net/oujda_nlp_team/config/licenses.txt)
+    license_url: https://www.gnu.org/licenses/gpl-3.0.html
+    can_train: yes
+    can_redistribute: yes
+    commercial: yes
     attribution: >
       Boudchiche, Mazroui, Ould Abdallahi Ould Bebah, Lakhouaja, Boudlal (2017), "AlKhalil Morpho
       Sys 2: A robust Arabic morpho-syntactic analyzer", Journal of King Saud University -
       Computer and Information Sciences 29, 141-146. https://doi.org/10.1016/j.jksuci.2016.05.002
     verified: false
-    reviewed_by: Claude, 2026-11-27, from the official tool page and SourceForge (v1.1 only, 2011)
+    reviewed_by: Claude, 2026-11-27, from the official source zip (AlkhalilMorphSys2.zip, 2024-02-03)
     notes: >
-      v2 offered as source zip, JAR and a REST API on the official site; the zip (>10 MB) was
-      not inspected, so a LICENSE file inside it is still possible. Outputs: diacritized forms,
-      proclitic+stem+enclitic, POS, case/mood, lemma and stem with their patterns, root (for
-      derived nouns and verbs). Do not send corpus text to the public REST API (Tashkeela and
-      QAC terms); run it locally. Next step: download the source zip and read its license.
+      The source zip (10.9 MB, sha256 in data/raw/alkhalil/MANIFEST.tsv) bundles the GPL v3
+      text; the website itself states no license, and the Java files carry no headers. GPL v3
+      covers the program and its bundled lexicon (.map/.list files). Running it and training on
+      its outputs is fine; copying its lexicon into our repo would make that file GPL v3.
+      API: net.oujda_nlp_team.AlKhalil2Analyzer.getInstance().processToken(word) returns
+      results with getRoot, getLemma, getStem, getPatternStem, getPatternLemma,
+      getDiacPatternStem, getVoweledWord, getProclitic, getEnclitic, getPartOfSpeech,
+      getCaseOrMood, getPriority. No in-context disambiguation (priority ranking only).
+      Runs locally with Java; never send corpus text to the public REST API.
 
   - id: farahidi
     kind: tool
