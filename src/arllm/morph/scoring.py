@@ -42,16 +42,19 @@ def normalize_root(root: str | None, lenient_weak: bool = False) -> str:
     return "".join(out)
 
 
-def _radical_match(g: str, p: str) -> bool:
-    return g == p or (p == WILDCARD and g in {HAMZA, "و", "ي", "ى"})
+def _radical_match(g: str, p: str, strict: bool) -> bool:
+    return g == p or (not strict and p == WILDCARD and g in {HAMZA, "و", "ي", "ى"})
 
 
-def roots_equal(gold: str | None, pred: str | None, lenient_weak: bool = False) -> bool:
+def roots_equal(
+    gold: str | None, pred: str | None, lenient_weak: bool = False, strict: bool = False
+) -> bool:
+    """Compare roots. ``strict``: CAMeL's '#' wildcard matches nothing (real letters needed)."""
     g = normalize_root(gold, lenient_weak)
     p = normalize_root(pred, lenient_weak)
     if not g or len(g) != len(p):
         return False
-    return all(_radical_match(a, b) for a, b in zip(g, p, strict=True))
+    return all(_radical_match(a, b, strict) for a, b in zip(g, p, strict=True))
 
 
 def has_wildcard(root: str | None) -> bool:
@@ -68,6 +71,7 @@ def normalize_lemma(lemma: str | None) -> str:
 @dataclass
 class Scores:
     counts: Counter[str] = field(default_factory=Counter)
+    strict: bool = False  # True: '#' never matches; the analyzer must name every radical
 
     def add(
         self,
@@ -95,11 +99,11 @@ class Scores:
             c["root_missing"] += 1
         if has_wildcard(top_root):
             c["root_top_has_wildcard"] += 1
-        if roots_equal(gold_root, top_root):
+        if roots_equal(gold_root, top_root, strict=self.strict):
             c["root_top"] += 1
             c["root_top_lenient"] += 1
             outcome = "ok"
-        elif roots_equal(gold_root, top_root, lenient_weak=True):
+        elif roots_equal(gold_root, top_root, lenient_weak=True, strict=self.strict):
             c["root_top_lenient"] += 1
             outcome = "weak_letter_only"
         elif not analyzable:
@@ -108,9 +112,9 @@ class Scores:
             outcome = "root_missing"
         else:
             outcome = "wrong_root"
-        if any(roots_equal(gold_root, r) for r in any_roots):
+        if any(roots_equal(gold_root, r, strict=self.strict) for r in any_roots):
             c["root_any"] += 1
-        if any(roots_equal(gold_root, r, lenient_weak=True) for r in any_roots):
+        if any(roots_equal(gold_root, r, lenient_weak=True, strict=self.strict) for r in any_roots):
             c["root_any_lenient"] += 1
         return outcome
 

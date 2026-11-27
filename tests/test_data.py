@@ -108,3 +108,9 @@ def test_qac_root_comes_from_rooted_stem() -> None:
     assert fused.root is None
     assert rooted.root_bw == "bny"
     assert rooted.stem is not None and rooted.stem.tag == "N"
+
+
+def test_qac_lemma_strips_homograph_number() -> None:
+    (w,) = qac.parse_lines(["(7:73:5:1)\tSa`liHFA\tPN\tSTEM|POS:PN|LEM:Sa`liH2|ROOT:SlH|ACC"])
+    assert w.lemma_bw == "Sa`liH2"
+    assert w.lemma == "صَٰلِح"

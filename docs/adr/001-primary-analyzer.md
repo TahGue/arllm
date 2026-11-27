@@ -56,9 +56,22 @@ v0 Uthmani→Imla'i converter). Pattern accuracy cannot be scored: QAC has no pa
 
 What the CAMeL run taught us:
 - **CAMeL never names weak radicals.** It writes `#` for any of و/ي/ء, which is the case for
-  46% of its roots on this sample. Our generator needs the real radicals, so CAMeL alone can't
-  give us complete roots: we must recover the weak letter (from the lemma or diacritized form,
-  or our own rules) or use AlKhalil for those words.
+  46% of its roots on this sample. Our generator needs the real radicals.
+  **Recovered** by `arllm.morph.weak_radicals`: it aligns the root against every vowelled
+  stem of the same lemma in CAMeL's database, reads the letter in each `#` slot, weights it by
+  i'lal reliability (consonantal و/ي and hamza strong; ī after kasra, ي with shadda and hamza
+  after alif weak or none), and lets a lemma without strong evidence take its root's majority.
+
+  | Sample | Root (top), `#` as wildcard | Root (top), exact letters | Any analysis, exact |
+  |---|---|---|---|
+  | Tuning (seed 0, rules were fitted on its errors) | 90.0% | 85.2% | 90.8% |
+  | **Dev (seed 1, unseen)** | 91.5% | **87.6%** | 92.2% |
+
+  About 90% of `#` roots are resolved to the right letter. Remaining errors are mostly
+  و vs ي in roots where both readings exist or where QAC and CAMeL follow different
+  conventions (رضو vs رضي, حيي vs حيو), plus الله (QAC root اله). A pattern-digit-based
+  first version was dropped: CAMeL's pattern digits are sometimes misaligned (مُؤْمِن is
+  stored as `2ُؤْمِ3`). Future tuning should use a third, untouched sample.
 - **Function words get pseudo-roots** (من → م.ن). Use CAMeL's POS to decide "no root".
 - **Classical gaps:** the MSA database has no analysis for some Quranic/classical forms
   (plural imperatives like اسجدوا, energetic لنؤمنن, interrogative أفحسبتم, apocopated يك,

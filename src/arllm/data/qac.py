@@ -81,7 +81,14 @@ class Word:
 
     @property
     def lemma_bw(self) -> str | None:
+        """Lemma id in Buckwalter; homographs carry a number suffix (Sa`liH2)."""
         return self.stem.feature("LEM") if self.stem else None
+
+    @property
+    def lemma(self) -> str | None:
+        """Lemma in Arabic script, without the homograph number."""
+        lem = self.lemma_bw
+        return to_arabic(lem.rstrip("0123456789")) if lem else None
 
 
 def parse_lines(lines: Iterable[str]) -> Iterator[Word]:
