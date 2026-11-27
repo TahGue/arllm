@@ -1,7 +1,8 @@
 """Extended Buckwalter transliteration as used by the Quranic Arabic Corpus.
 
-TODO(P0.1.3): check this table against the QAC documentation page on its transliteration
-before relying on it for the gold evaluation.
+Checked on 2026-11-27 against https://corpus.quran.com/java/buckwalter.jsp (Fig 1): all 60
+QAC symbols below match. The one extra entry, "|" (alif madda, U+0622), is from the original
+Buckwalter scheme; QAC does not use it (it writes alif + "^" maddah instead).
 """
 
 from __future__ import annotations

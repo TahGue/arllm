@@ -36,7 +36,20 @@ class Source:
     can_redistribute: str
     commercial: str
     verified: bool
+    reviewed_by: str = ""
     notes: str = ""
+
+
+TRISTATE_FIELDS = ("can_train", "can_redistribute", "commercial")
+
+
+def _coerce(raw: dict[str, Any]) -> None:
+    """YAML 1.1 reads bare yes/no as booleans; turn them back into "yes"/"no"."""
+    for e in raw.get("sources") or []:
+        if isinstance(e, dict):
+            for k in TRISTATE_FIELDS:
+                if isinstance(e.get(k), bool):
+                    e[k] = "yes" if e[k] else "no"
 
 
 def validate(raw: dict[str, Any]) -> list[str]:
@@ -45,6 +58,7 @@ def validate(raw: dict[str, Any]) -> list[str]:
     entries = raw.get("sources")
     if not isinstance(entries, list):
         return ["top-level key 'sources' must be a list"]
+    _coerce(raw)
     seen: set[str] = set()
     for i, e in enumerate(entries):
         where = f"sources[{i}] ({e.get('id', '?') if isinstance(e, dict) else '?'})"
@@ -57,7 +71,7 @@ def validate(raw: dict[str, Any]) -> list[str]:
         seen.add(str(e.get("id")))
         if e.get("kind") not in KINDS:
             errors.append(f"{where}: kind must be one of {sorted(KINDS)}")
-        for k in ("can_train", "can_redistribute", "commercial"):
+        for k in TRISTATE_FIELDS:
             if k in e and e[k] not in TRISTATE:
                 errors.append(f"{where}: {k} must be yes/no/unknown")
         if not isinstance(e.get("verified"), bool):

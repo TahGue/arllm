@@ -39,6 +39,19 @@ def test_duplicate_ids_rejected() -> None:
     assert any("duplicate id" in err for err in errors)
 
 
+def test_yaml_booleans_accepted_as_yes_no() -> None:
+    raw = {"sources": [_entry(can_train=True, commercial=False)]}
+    assert licenses.validate(raw) == []
+    assert raw["sources"][0]["can_train"] == "yes"
+    assert raw["sources"][0]["commercial"] == "no"
+
+
+def test_repo_registry_fields() -> None:
+    qac_src = licenses.load()["qac"]
+    assert qac_src.can_train == "yes"
+    assert qac_src.can_redistribute == "no"  # file terms forbid modified copies
+
+
 def test_bad_tristate_rejected() -> None:
     errors = licenses.validate({"sources": [_entry(can_train="maybe")]})
     assert any("can_train" in err for err in errors)

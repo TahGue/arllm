@@ -12,38 +12,96 @@
 #   commercial       is commercial use allowed?    yes | no | unknown
 #   attribution      required attribution text, if any
 #   verified         true only after a human read the license (who + date in notes)
+#   reviewed_by      who researched the entry and when (a review is not a verification)
 #   notes            free text
 #
-# All entries below start unverified: license names are placeholders to check, not facts.
+# Entries still marked TODO are placeholders to check, not facts.
 
 sources:
   - id: qac
     kind: corpus
-    name: Quranic Arabic Corpus (morphology)
+    name: Quranic Arabic Corpus (morphology) v0.4
     url: https://corpus.quran.com/download/
-    license: TODO — read the terms shipped with the download
+    license: GNU General Public License (site links GPL v3; file header gives no version) + file "TERMS OF USE"
+    license_url: https://corpus.quran.com/license.jsp
+    can_train: yes
+    can_redistribute: no
+    commercial: yes
+    attribution: >
+      State that the source is the Quranic Arabic Corpus and link to http://corpus.quran.com.
+      Keep the file's copyright notice ("Copyright (C) 2011 Kais Dukes") in derived works.
+    verified: false
+    reviewed_by: Claude, 2026-11-27, from corpus.quran.com/download, /license.jsp and the v0.4 file header
+    notes: >
+      Gold root/lemma/segment tags. Uthmani script (see ADR-002).
+      Terms of use in the file: verbatim copies may be distributed, but "CHANGING IT IS NOT
+      ALLOWED"; the annotation may be used in any website or application with the source
+      indicated and a link. So: training and evaluating on it is fine with attribution;
+      do NOT publish a modified copy (e.g. our re-mapped tags). Publish our mapping *code*
+      and let users download QAC themselves. can_redistribute=no means "no modified copies";
+      unmodified verbatim copies with the notice are allowed.
+      Commercial: nothing forbids it; GPL text allows charging for copies. The GPL text and the
+      "no changes" clause pull in different directions, so ask the author if we ever need to
+      ship modified data.
+      Download: the site asks for a contact e-mail before the download (manual step; do it
+      yourself, then place the file in data/raw/qac/ and record its sha256 in MANIFEST.tsv).
+      The text builds on the Tanzil Quran text, which has its own terms (see tanzil entry).
+
+  - id: tanzil
+    kind: corpus
+    name: Tanzil Quran text (basis of the QAC text)
+    url: https://tanzil.net/download/
+    license: TODO — Tanzil terms of use (not yet read)
     license_url: ""
     can_train: unknown
     can_redistribute: unknown
     commercial: unknown
     attribution: ""
     verified: false
-    notes: >
-      Gold root/lemma/segment tags. Uthmani script (see ADR-002).
-      Check whether derived data (our mapped tags) may be redistributed.
+    notes: Only needed if we use the Tanzil text directly; recorded because QAC depends on it.
 
   - id: tashkeela
     kind: corpus
-    name: Tashkeela diacritized corpus
+    name: Tashkeela diacritized corpus v0.3 (75.6M words)
     url: https://sourceforge.net/projects/tashkeela/
-    license: TODO
-    license_url: ""
-    can_train: unknown
-    can_redistribute: unknown
-    commercial: unknown
-    attribution: ""
+    license: GNU General Public License version 2.0 (GPLv2), as stated on the SourceForge project page
+    license_url: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+    can_train: yes
+    can_redistribute: yes
+    commercial: yes
+    attribution: >
+      T. Zerrouki, A. Balla, Tashkeela: Novel corpus of Arabic vocalized texts, data for
+      auto-diacritization systems, Data in Brief (2017), http://dx.doi.org/10.1016/j.dib.2017.01.011
     verified: false
-    notes: Large classical diacritized corpus; also has a standard cleaned test split used in diacritization papers.
+    reviewed_by: Claude, 2026-11-27, from the SourceForge summary and files pages
+    notes: >
+      Redistribution (including modified/derived copies of the text) must stay under GPLv2
+      with the license and notices kept. GPLv2 does not restrict training use.
+      Not yet checked: the Data in Brief article (site refused automated access) and whether
+      the source books (likely from online Islamic libraries) carry rights of their own. Read
+      the article's data section before publishing anything derived from the text.
+      Download (latest): https://sourceforge.net/projects/tashkeela/files/Tashkeela-arabic-diacritized-text-utf8-0.3.zip/download
+      (183.4 MB, 2018-02-15).
+
+  - id: tashkeela_fadel
+    kind: corpus
+    name: Cleaned Tashkeela benchmark split (Fadel et al. 2019)
+    url: https://github.com/AliOsm/arabic-text-diacritization
+    license: Repository under MIT License; the text itself is derived from Tashkeela (GPLv2)
+    license_url: https://github.com/AliOsm/arabic-text-diacritization/blob/master/LICENSE
+    can_train: yes
+    can_redistribute: yes
+    commercial: yes
+    attribution: >
+      Fadel, Tuffaha, Al-Jawarneh, Al-Ayyoub, "Arabic Text Diacritization Using Deep Neural
+      Networks", ICCAIS 2019, https://arxiv.org/abs/1905.01965 — plus the Tashkeela citation.
+    verified: false
+    reviewed_by: Claude, 2026-11-27, from the repository README and LICENSE
+    notes: >
+      Standard train/val/test split (50,000 / 2,500 / 2,500 lines) used to report diacritization
+      DER/WER. The README does not say the MIT license covers the dataset files; treat the text
+      as GPLv2 (inherited from Tashkeela) to be safe. Our Phase 1 `diac` test set should use
+      this test split so results are comparable with published work.
 
   - id: camel_tools
     kind: tool
