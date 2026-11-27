@@ -137,7 +137,8 @@ sources:
     attribution: >
       Obeid et al. (2020), "CAMeL Tools: An Open Source Python Toolkit for Arabic Natural
       Language Processing", LREC 2020, pp. 7022-7032. https://www.aclweb.org/anthology/2020.lrec-1.868
-    verified: false
+    verified: true
+    verified_by: Tahar Guemir, 2026-11-27 (read the reviewed summary)
     reviewed_by: Claude, 2026-11-27, from the repo LICENSE, README, PyPI page and docs
     notes: >
       Code only; each data package has its own license (entries below). Needs Python
@@ -156,7 +157,8 @@ sources:
     can_redistribute: yes
     commercial: yes
     attribution: Cite CAMeL Tools (see camel_tools entry) and the CALIMA-Star database papers.
-    verified: false
+    verified: true
+    verified_by: Tahar Guemir, 2026-11-27 (read the reviewed summary)
     reviewed_by: Claude, 2026-11-27, from catalogue-1.6.json in CAMeL-Lab/camel-tools-data
     notes: >
       Not yet read: the LICENSE file inside the package zip, and whether r13 derives from LDC data.

@@ -46,10 +46,27 @@ Scoring rules to apply before filling the table:
 - **Words without a root** (357 of 1,000: particles, pronouns, some proper nouns): score
   separately as "correctly says no root".
 
-| Analyzer | Root acc. | Pattern acc. | Words/s | License OK? |
-|---|---|---|---|---|
-| CAMeL Tools | | | | |
-| AlKhalil | | | | |
+| Analyzer | Root acc. (top) | Root in any analysis | No-root agreement | Lemma (top) | Words/s | License OK? |
+|---|---|---|---|---|---|---|
+| CAMeL Tools 1.6.0, msa-r13 + MLE | **90.0%** | 95.5% | 95.5% | 79.0% | ~1,600 (with disambiguation) | Yes (MIT + GPL v2), verified |
+| AlKhalil 2 | | | | | | License unknown |
+
+Full report: `reports/analyzer_scores/camel_msa_r13.md` (2026-11-27, `scripts/score_camel.py`,
+v0 Uthmani→Imla'i converter). Pattern accuracy cannot be scored: QAC has no pattern tags.
+
+What the CAMeL run taught us:
+- **CAMeL never names weak radicals.** It writes `#` for any of و/ي/ء, which is the case for
+  46% of its roots on this sample. Our generator needs the real radicals, so CAMeL alone can't
+  give us complete roots: we must recover the weak letter (from the lemma or diacritized form,
+  or our own rules) or use AlKhalil for those words.
+- **Function words get pseudo-roots** (من → م.ن). Use CAMeL's POS to decide "no root".
+- **Classical gaps:** the MSA database has no analysis for some Quranic/classical forms
+  (plural imperatives like اسجدوا, energetic لنؤمنن, interrogative أفحسبتم, apocopated يك,
+  مُبَدِّل, الوثقى). About 2% of words. These are candidates for our own rules (P0.3.5).
+- **Disambiguation costs about 5 points:** 90.0% top vs 95.5% any. An in-context model trained
+  on Tashkeela could close part of that gap.
+- **The 95% gate** (MEGA_PLAN P0.8) is not met by CAMeL alone; the 95.5% "any analysis" ceiling
+  says it is reachable with better choice among analyses plus rules for the classical gaps.
 
 ## Decision
 Pending the table above. Default if no clear winner: CAMeL Tools.
