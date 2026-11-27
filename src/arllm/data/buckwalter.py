@@ -1,0 +1,40 @@
+"""Extended Buckwalter transliteration as used by the Quranic Arabic Corpus.
+
+TODO(P0.1.3): check this table against the QAC documentation page on its transliteration
+before relying on it for the gold evaluation.
+"""
+
+from __future__ import annotations
+
+BW_TO_AR: dict[str, str] = {
+    "'": "ء", "|": "آ", ">": "أ", "&": "ؤ", "<": "إ",
+    "}": "ئ", "A": "ا", "b": "ب", "p": "ة", "t": "ت",
+    "v": "ث", "j": "ج", "H": "ح", "x": "خ", "d": "د",
+    "*": "ذ", "r": "ر", "z": "ز", "s": "س", "$": "ش",
+    "S": "ص", "D": "ض", "T": "ط", "Z": "ظ", "E": "ع",
+    "g": "غ", "_": "ـ", "f": "ف", "q": "ق", "k": "ك",
+    "l": "ل", "m": "م", "n": "ن", "h": "ه", "w": "و",
+    "Y": "ى", "y": "ي",
+    "F": "ً", "N": "ٌ", "K": "ٍ", "a": "َ", "u": "ُ",
+    "i": "ِ", "~": "ّ", "o": "ْ", "^": "ٓ", "#": "ٔ",
+    "`": "ٰ", "{": "ٱ",
+    ":": "ۜ", "@": "۟", '"': "۠", "[": "ۢ", ";": "ۣ",
+    ",": "ۥ", ".": "ۦ", "!": "ۨ", "-": "۪", "+": "۫",
+    "%": "۬", "]": "ۭ",
+}  # fmt: skip
+
+AR_TO_BW: dict[str, str] = {v: k for k, v in BW_TO_AR.items()}
+
+
+def to_arabic(bw: str) -> str:
+    try:
+        return "".join(BW_TO_AR[ch] for ch in bw)
+    except KeyError as e:
+        raise ValueError(f"unknown Buckwalter character {e.args[0]!r} in {bw!r}") from None
+
+
+def to_buckwalter(ar: str) -> str:
+    try:
+        return "".join(AR_TO_BW[ch] for ch in ar)
+    except KeyError as e:
+        raise ValueError(f"no Buckwalter mapping for {e.args[0]!r} in {ar!r}") from None

@@ -1,0 +1,98 @@
+# License registry — the single source of truth for every data source and external tool.
+# Rule: nothing is downloaded or used until its entry exists here and `verified: true`.
+#
+# Fields
+#   id               short stable identifier, used in shard manifests
+#   kind             corpus | tool | lexicon | speech | benchmark
+#   name, url        where it comes from
+#   license          license name exactly as stated by the source
+#   license_url      link to the license text
+#   can_train        may we train on it?           yes | no | unknown
+#   can_redistribute may we publish it or derived data?  yes | no | unknown
+#   commercial       is commercial use allowed?    yes | no | unknown
+#   attribution      required attribution text, if any
+#   verified         true only after a human read the license (who + date in notes)
+#   notes            free text
+#
+# All entries below start unverified: license names are placeholders to check, not facts.
+
+sources:
+  - id: qac
+    kind: corpus
+    name: Quranic Arabic Corpus (morphology)
+    url: https://corpus.quran.com/download/
+    license: TODO — read the terms shipped with the download
+    license_url: ""
+    can_train: unknown
+    can_redistribute: unknown
+    commercial: unknown
+    attribution: ""
+    verified: false
+    notes: >
+      Gold root/lemma/segment tags. Uthmani script (see ADR-002).
+      Check whether derived data (our mapped tags) may be redistributed.
+
+  - id: tashkeela
+    kind: corpus
+    name: Tashkeela diacritized corpus
+    url: https://sourceforge.net/projects/tashkeela/
+    license: TODO
+    license_url: ""
+    can_train: unknown
+    can_redistribute: unknown
+    commercial: unknown
+    attribution: ""
+    verified: false
+    notes: Large classical diacritized corpus; also has a standard cleaned test split used in diacritization papers.
+
+  - id: camel_tools
+    kind: tool
+    name: CAMeL Tools
+    url: https://github.com/CAMeL-Lab/camel_tools
+    license: TODO — check repo LICENSE and the separate license of each data package (morphology DBs)
+    license_url: ""
+    can_train: unknown
+    can_redistribute: unknown
+    commercial: unknown
+    attribution: ""
+    verified: false
+    notes: Primary analyzer candidate (ADR-001). Data packages may have different terms from the code.
+
+  - id: alkhalil
+    kind: tool
+    name: AlKhalil Morpho Sys
+    url: ""
+    license: TODO
+    license_url: ""
+    can_train: unknown
+    can_redistribute: unknown
+    commercial: unknown
+    attribution: ""
+    verified: false
+    notes: Analyzer candidate (ADR-001).
+
+  - id: qutrub
+    kind: tool
+    name: Qutrub (verb conjugation)
+    url: https://github.com/linuxscout/qutrub
+    license: TODO
+    license_url: ""
+    can_train: unknown
+    can_redistribute: unknown
+    commercial: unknown
+    attribution: ""
+    verified: false
+    notes: Reference for verb conjugation tables (generator tests).
+
+  - id: mishkal
+    kind: tool
+    name: Mishkal (diacritizer)
+    url: https://github.com/linuxscout/mishkal
+    license: TODO
+    license_url: ""
+    can_train: unknown
+    can_redistribute: unknown
+    commercial: unknown
+    attribution: ""
+    verified: false
+    notes: Temporary diacritizer candidate.
