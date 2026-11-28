@@ -69,19 +69,29 @@ def load(name: str, vocab: dict[str, int]) -> tuple[torch.nn.Module, dict[str, o
     return model.cuda().eval(), a
 
 
-class Head:
-    """The first n positions of a data file, for a train-slice score."""
-
-    def __init__(self, data: SlotData | CharData, n: int) -> None:
-        self.data, self.n = data, min(n, data.n)
-
-    def window(self, starts: np.ndarray, t: int) -> dict[str, torch.Tensor] | torch.Tensor:
-        return self.data.window(starts, t)
+@torch.no_grad()
+def sample_bpc(
+    model: torch.nn.Module, data: SlotData | CharData, t: int, bs: int, n: int = 1024
+) -> float:
+    """BPC on n random windows of a data file (eval mode, same scoring as val)."""
+    starts = np.random.default_rng(0).integers(0, data.n - t - 1, n)
+    nll = chars = 0.0
+    for i in range(0, n, bs):
+        b = data.window(starts[i : i + bs], t)
+        if isinstance(b, dict):
+            chars += float(b.pop("nchar")[:, 1:].sum())
+            b = {k: v.cuda() for k, v in b.items()}
+        else:
+            chars += float(is_char_start(b[:, 1:].numpy()).sum())
+            b = b.cuda()
+        with torch.autocast("cuda", dtype=torch.bfloat16):
+            nll += float(model(b)["nll"])
+    return nll / chars / math.log(2)
 
 
 @torch.no_grad()
 def per_position(
-    model: torch.nn.Module, data: SlotData | CharData | Head, t: int, bs: int
+    model: torch.nn.Module, data: SlotData | CharData, t: int, bs: int
 ) -> dict[str, np.ndarray]:
     """NLL (nats) of every target position, total ("nll") and per component; NaN if unscored."""
     out: dict[str, np.ndarray] = {}
@@ -123,21 +133,20 @@ def main() -> int:
 
     vocab = json.loads((DATA / "stats.json").read_text(encoding="utf-8"))["vocab"]
     sval, cval = SlotData(DATA / "val.npz"), CharData(DATA / "val.npz")
-    strain, ctrain = SlotData(DATA / "train.npz"), CharData(DATA / "train.npz")
     ln2 = math.log(2)
 
     # ---- what training saw -------------------------------------------------------------
-    def keys(d: SlotData) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-        c = d.cols
+    def keys(c: dict[str, np.ndarray]) -> tuple[np.ndarray, ...]:
         m = c["route"] == Route.MORPH
         pair = c["root"] * vocab["pattern"] + c["pattern"]
         word = (pair * vocab["prefix"] + c["prefix"]) * vocab["suffix"] + c["suffix"]
         return m, c["root"], pair, word
 
-    tm, troot, tpair, tword = keys(strain)
-    morph, vroot, vpair, vword = keys(sval)
+    strain = SlotData(DATA / "train.npz")  # full train set; freed before the char models
+    tm, troot, tpair, tword = keys(strain.cols)
+    morph, vroot, vpair, vword = keys(sval.cols)
     root_seen = np.isin(vroot, np.unique(troot[tm]))
-    pat_seen = np.isin(sval.cols["pattern"], np.unique(strain.cols["pattern"][tm]))
+    pat_seen = np.isin(sval.cols["pattern"], np.unique(tpair[tm] % vocab["pattern"]))
     pair_seen = np.isin(vpair, np.unique(tpair[tm]))
     word_seen = np.isin(vword, np.unique(tword[tm]))
     del tm, troot, tpair, tword
@@ -152,9 +161,7 @@ def main() -> int:
         model, sa = load(name, vocab)
         t = int(sa["slot_ctx"])  # type: ignore[call-overload]
         res = per_position(model, sval, t, 64)
-        tr = per_position(model, Head(strain, sval.n), t, 64)["nll"]
-        ok = ~np.isnan(tr)
-        train_bpc[name] = float(tr[ok].sum() / strain.nchar[: len(tr)][ok].sum() / ln2)
+        train_bpc[name] = sample_bpc(model, strain, t, 64)
         del model
         # EOD cost belongs to the document's newline; charge it to the doc's last word.
         for arr in res.values():
@@ -170,15 +177,14 @@ def main() -> int:
     owner = np.searchsorted(bounds, char_index, side="right")
     # EOD slots own no characters; the newline before them belongs to the doc's last word.
     assert int(bounds[-1]) == int(starts_char.sum()), "slot and char streams disagree"
+    del strain
+    ctrain = CharData(DATA / "train.npz")
     char_word: dict[str, np.ndarray] = {}
     for name in args.char:
         model, ca = load(name, vocab)
         t = int(ca["char_ctx"])  # type: ignore[call-overload]
         nll = per_position(model, cval, t, 16)["nll"]
-        tr = per_position(model, Head(ctrain, cval.n), t, 16)["nll"]
-        okt = ~np.isnan(tr) & is_char_start(ctrain.ids[: len(tr)])
-        # Continuation bytes carry loss too; BPC divides all loss by characters.
-        train_bpc[name] = float(np.nansum(tr) / okt.sum() / ln2 if okt.any() else float("nan"))
+        train_bpc[name] = sample_bpc(model, ctrain, t, 16, n=256)
         del model
         ok = ~np.isnan(nll)
         acc = np.zeros(sval.n)
@@ -240,9 +246,10 @@ def main() -> int:
         "",
         "## Train/val gap (eval mode, same scoring)",
         "",
-        "Train slice: the first train positions, as many as val has. Val: all scored words.",
+        "Train: random windows from the whole train file (1,024 slot / 256 char windows). "
+        "Val: all scored words.",
         "",
-        "| Model | Train slice BPC | Val BPC | Gap |",
+        "| Model | Train BPC | Val BPC | Gap |",
         "|---|---|---|---|",
     ]
     for label, v in models.items():

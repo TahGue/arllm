@@ -35,11 +35,13 @@ MAX_WORD = 96
 
 
 class SlotData:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, limit: int | None = None) -> None:
+        """``limit``: keep only the first ``limit`` slots (for cheap train-slice scoring)."""
         z = np.load(path)
-        self.cols = {k: z[k].astype(np.int64) for k in COLS}
-        self.sound = z["sound"].astype(np.int64)
-        self.off = z["sound_off"]
+        self.cols = {k: z[k][:limit].astype(np.int64) for k in COLS}
+        off = z["sound_off"]
+        self.off = off if limit is None else off[: limit + 1]
+        self.sound = z["sound"][: int(self.off[-1])].astype(np.int64)
         self.n = len(self.cols["route"])
         lens = np.diff(self.off)
         assert lens.max() <= MAX_WORD, lens.max()
@@ -66,9 +68,9 @@ class SlotData:
 
 
 class CharData:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, limit: int | None = None) -> None:
         z = np.load(path)
-        self.ids = z["chars"].astype(np.int64)
+        self.ids = z["chars"][:limit].astype(np.int64)
         self.n = len(self.ids)
         self.text_chars = int(z["n_chars"])
 

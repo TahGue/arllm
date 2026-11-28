@@ -1,0 +1,97 @@
+# E1 and weight-decay findings (2026-11-28)
+
+Tables: [e1_compare.md](e1_compare.md). Same data, backbone (25.2M), 5,000 steps and val set
+as M1 ([findings.md](findings.md)). Two seeds per chain order.
+
+## E1: chain order (root → pattern vs pattern → root)
+
+| Order | root | pattern | root + pattern | Val BPC |
+|---|---|---|---|---|
+| pattern → root (M1), s0 / s1 | 0.285 / 0.286 | 0.382 / 0.381 | 0.667 / 0.667 | 1.299 / 1.298 |
+| root → pattern, s0 / s1 | 0.492 / 0.492 | 0.172 / 0.173 | 0.664 / 0.665 | 1.297 / 1.298 |
+
+**The hypothesis is rejected.** Given the root, the pattern becomes cheap (0.38 → 0.17 BPC),
+but the root, now predicted blind, gets dearer by the same amount (0.29 → 0.49). The joint
+cost of the stem is about 0.665 bits per character in both orders, and no MORPH group
+(seen or unseen pairs) moves by more than seed noise.
+
+The M1 finding "the pattern is the largest cost" was an attribution artifact: by the chain
+rule both orders model the same joint distribution, and here the two heads learn it equally
+well. What costs bits is choosing the stem from context, not the order of the choice.
+Ordering is therefore not a lever; the stem-choice cost has to come down through better
+context (input representation, E2/E3) or more compute.
+
+## Structural generalization (seen vs unseen root–pattern pairs)
+
+MORPH words in val, split by what training saw (M1 order, s0; char = d=768 baseline):
+
+| MORPH group | Share of chars | Slot | Char 768 | Slot − char |
+|---|---|---|---|---|
+| pair unseen (root and pattern each seen) | 0.9% | 3.209 | 2.967 | +0.24 |
+| pair seen, word unseen (new affixes) | 4.8% | 2.315 | 2.055 | +0.26 |
+| word seen, not in memory | 19.1% | 1.631 | 1.451 | +0.18 |
+| word seen, in memory | 44.5% | 0.990 | 0.913 | +0.08 |
+
+- **The slot model does not generalize better than the char model on any group, including
+  the novel root–pattern pairs where factoring should help most.** Its relative deficit is
+  8–13% in every group (8% on novel pairs, 13% on new affix combinations, 8% on frequent
+  words); nothing narrows the gap for unseen structure.
+- No val word has a root that is absent from train (the root vocabulary is built from train;
+  unknown roots fall back to SOUND), so "root unseen" is empty.
+- Novel pairs are rare (0.9% of characters), so even a large win there would barely move
+  total BPC. Measuring structural generalization properly needs a held-out pair set
+  (hold out chosen root–pattern pairs from train while their roots and patterns stay
+  represented), as proposed in review.
+
+## Train/val gap
+
+Eval mode, same scoring; train = 1,024 random slot windows (256 char windows) from the whole
+train file.
+
+| Model | Train BPC | Val BPC | Gap |
+|---|---|---|---|
+| Slot, pattern → root (s0 / s1) | 0.798 / 0.797 | 1.299 / 1.298 | 0.50 |
+| Slot, root → pattern (s0 / s1) | 0.797 / 0.796 | 1.297 / 1.298 | 0.50 |
+| Char, same backbone | 0.800 | 1.216 | 0.42 |
+| Char, d=768 | 0.768 | 1.197 | 0.43 |
+
+**This is the most important result of the round.** On training text the slot model and
+the same-backbone char model are equally good (0.80 BPC). The slot model's entire val deficit
+is generalization: its gap is 0.50 against 0.42. It does not fit worse; it transfers worse.
+
+The 0.46 gap read from the round-2 training log was real (an earlier version of this table
+used the first train document only, which is unusually hard at 1.46 BPC, and wrongly showed
+a negative gap). Four epochs over 20M words overfit both models, and the slot model more.
+
+A likely reason: 44M of the slot model's 70M parameters are lookup tables and heads
+(30k memory ids, 3.8k roots, 2.7k suffix combinations), which can memorize word-level
+regularities of the training books, while the char model must route everything through
+the shared backbone. The tables only being tuned on train words, and the backbone seeing no
+letters of MORPH/MEMORY words, both point the same way.
+
+## Weight decay (round 1: table decay; round 2: overall decay with table decay 0)
+
+| Run | Val BPC |
+|---|---|
+| baseline wd 0.1, table wd 0.1 (s0 / s1) | 1.299 / 1.298 |
+| table wd 0 (s0 / s1) | 1.300 / 1.303 |
+| table wd 0, wd 0.4 (s0) | 1.290 |
+| table wd 0, wd 0.8 (s0) | **1.282** |
+| table wd 0, wd 1.6 (s0) | 1.293 |
+
+Table decay has no effect. Stronger decay on the inner matrices helps a little (−0.016 at
+0.8, one seed); it needs a second seed before it becomes the default.
+
+## What this changes
+
+1. Drop chain order as a lever; keep `pattern_root` as the default (no difference).
+2. The slot model's deficit is generalization, not fit, and it is broad (every MORPH group),
+   not concentrated in the pattern head. Next, in this order:
+   - **Less memorization, cheaply:** one epoch or less of data (more Tashkeela/other text,
+     or fewer steps), dropout, and the wd 0.8 second seed. If the slot gap closes faster
+     than the char gap, the representation was not the problem.
+   - **E3 (letters of every word):** sharing the char embedding across all words gives
+     rare words a representation built from shared parts instead of a table row.
+   - **E2 (composition)** after E3, at matched parameters and FLOPs.
+3. Build a held-out root–pattern pair split before claiming anything about structural
+   generalization.
