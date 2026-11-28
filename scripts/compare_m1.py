@@ -1,10 +1,11 @@
-"""Where does each M1 model win? Per-word val loss of the slot LM vs char baselines.
+"""Where does each M1 model win? Per-word val loss of slot LMs vs char baselines.
 
 Usage (after scripts/train_m1.py runs):
-    uv run --extra train python scripts/compare_m1.py [--char m1_char_s0 m1_char768_s0]
+    uv run --extra train python scripts/compare_m1.py --slot m1_slot_s0 [e1_root_s0 ...] \
+        [--char m1_char_s0 m1_char768_s0]
 
 Each character's loss under a char model is charged to the word slot that owns it (a word
-owns its trailing space or newline), so both models get a loss per word on the same text.
+owns its trailing space or newline), so all models get a loss per word on the same text.
 Words are grouped by the route the slot model uses:
 
 - MORPH, frequent: rooted word that is also in the 30k word memory;
@@ -13,15 +14,25 @@ Words are grouped by the route the slot model uses:
 - SOUND: everything else, spelled out;
 - EOD: end-of-document slots (their newline is charged to the last word).
 
-Writes reports/m1/compare.md (numbers only).
+MORPH words are also split by what training saw (structural generalization vs memorization):
+
+- pair unseen: the root and the pattern each occur in train, but never together;
+- root unseen: the root never occurs in train;
+- pair seen, word unseen: the stem occurs in train, but not with these affixes;
+- word seen, not in memory / in memory.
+
+Several slot models can be compared (e.g. chain orders); each gets a per-component table.
+A train-slice score per model shows the train/val gap, measured the same way as val.
+
+Writes reports/m1/compare.md by default (numbers only).
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import sys
-from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -35,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from train_m1 import BYTE0, CHAR0, DATA, CharData, SlotData
 
 RUNS = Path("data/interim/runs")
+COMPS = ("route", "root", "pattern", "prefix", "suffix")
 
 
 def load(name: str, vocab: dict[str, int]) -> tuple[torch.nn.Module, dict[str, object]]:
@@ -47,17 +59,32 @@ def load(name: str, vocab: dict[str, int]) -> tuple[torch.nn.Module, dict[str, o
         model: torch.nn.Module = SlotLM(
             SlotVocab(v["root"], v["pattern"], v["prefix"], v["suffix"], v["memory"], v["chars"]),
             cfg,
+            order=a.get("order", "pattern_root"),
         )
     else:
         model = CharLM(vocab["chars"], cfg)
-    model.load_state_dict(ck["model"])
+    # Checkpoints before the chain-order flag named the second head's norm "norm_root".
+    state = {k.replace("norm_root.", "norm_second."): v for k, v in ck["model"].items()}
+    model.load_state_dict(state)
     return model.cuda().eval(), a
 
 
+class Head:
+    """The first n positions of a data file, for a train-slice score."""
+
+    def __init__(self, data: SlotData | CharData, n: int) -> None:
+        self.data, self.n = data, min(n, data.n)
+
+    def window(self, starts: np.ndarray, t: int) -> dict[str, torch.Tensor] | torch.Tensor:
+        return self.data.window(starts, t)
+
+
 @torch.no_grad()
-def per_position(model: torch.nn.Module, data: SlotData | CharData, t: int, bs: int) -> np.ndarray:
-    """NLL (nats) of every target position; NaN where not scored."""
-    out = np.full(data.n, np.nan)
+def per_position(
+    model: torch.nn.Module, data: SlotData | CharData | Head, t: int, bs: int
+) -> dict[str, np.ndarray]:
+    """NLL (nats) of every target position, total ("nll") and per component; NaN if unscored."""
+    out: dict[str, np.ndarray] = {}
     starts_all = np.arange(0, data.n - t - 1, t)
     for i in range(0, len(starts_all), bs):
         starts = starts_all[i : i + bs]
@@ -68,49 +95,90 @@ def per_position(model: torch.nn.Module, data: SlotData | CharData, t: int, bs: 
         else:
             b = b.cuda()
         with torch.autocast("cuda", dtype=torch.bfloat16):
-            per = model(b, per_slot=True)["per_slot"].float().cpu().numpy()
+            res = model(b, per_slot=True)
         idx = (starts[:, None] + 1 + np.arange(t)[None, :]).reshape(-1)
-        out[idx] = per
+        for k, v in res.items():
+            if k.startswith("per_"):
+                name = "nll" if k == "per_slot" else k[4:]
+                arr = out.setdefault(name, np.full(data.n, np.nan))
+                arr[idx] = v.float().cpu().numpy()
+    return out
+
+
+def is_char_start(ids: np.ndarray) -> np.ndarray:
+    """True for ids that start a character (not a UTF-8 continuation byte)."""
+    out: np.ndarray = (ids >= CHAR0) | (
+        (ids >= BYTE0) & (ids < BYTE0 + 256) & (((ids - BYTE0) & 0xC0) != 0x80)
+    )
     return out
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--slot", default="m1_slot_s0")
+    ap.add_argument("--slot", nargs="+", default=["m1_slot_s0"])
     ap.add_argument("--char", nargs="+", default=["m1_char_s0"])
+    ap.add_argument("--out", default="reports/m1/compare.md")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
-    import json
 
     vocab = json.loads((DATA / "stats.json").read_text(encoding="utf-8"))["vocab"]
     sval, cval = SlotData(DATA / "val.npz"), CharData(DATA / "val.npz")
-    slot_model, sa = load(args.slot, vocab)
-    slot_nll = per_position(slot_model, sval, int(sa["slot_ctx"]), 64)  # type: ignore[call-overload]
-    del slot_model
+    strain, ctrain = SlotData(DATA / "train.npz"), CharData(DATA / "train.npz")
+    ln2 = math.log(2)
 
-    # Owner slot of every char-stream id.
-    ids = cval.ids
-    starts_char = (ids >= CHAR0) | (
-        (ids >= BYTE0) & (ids < BYTE0 + 256) & (((ids - BYTE0) & 0xC0) != 0x80)
-    )
+    # ---- what training saw -------------------------------------------------------------
+    def keys(d: SlotData) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        c = d.cols
+        m = c["route"] == Route.MORPH
+        pair = c["root"] * vocab["pattern"] + c["pattern"]
+        word = (pair * vocab["prefix"] + c["prefix"]) * vocab["suffix"] + c["suffix"]
+        return m, c["root"], pair, word
+
+    tm, troot, tpair, tword = keys(strain)
+    morph, vroot, vpair, vword = keys(sval)
+    root_seen = np.isin(vroot, np.unique(troot[tm]))
+    pat_seen = np.isin(sval.cols["pattern"], np.unique(strain.cols["pattern"][tm]))
+    pair_seen = np.isin(vpair, np.unique(tpair[tm]))
+    word_seen = np.isin(vword, np.unique(tword[tm]))
+    del tm, troot, tpair, tword
+
+    # ---- slot models -------------------------------------------------------------------
+    route = sval.cols["route"]
+    eod = np.where(route == Route.EOD)[0]
+    slot_word: dict[str, np.ndarray] = {}
+    slot_parts: dict[str, dict[str, np.ndarray]] = {}
+    train_bpc: dict[str, float] = {}
+    for name in args.slot:
+        model, sa = load(name, vocab)
+        t = int(sa["slot_ctx"])  # type: ignore[call-overload]
+        res = per_position(model, sval, t, 64)
+        tr = per_position(model, Head(strain, sval.n), t, 64)["nll"]
+        ok = ~np.isnan(tr)
+        train_bpc[name] = float(tr[ok].sum() / strain.nchar[: len(tr)][ok].sum() / ln2)
+        del model
+        # EOD cost belongs to the document's newline; charge it to the doc's last word.
+        for arr in res.values():
+            arr[eod - 1] += np.nan_to_num(arr[eod])
+            arr[eod] = np.nan
+        slot_word[name] = res.pop("nll")
+        slot_parts[name] = res
+
+    # ---- char models -------------------------------------------------------------------
+    starts_char = is_char_start(cval.ids)
     char_index = np.cumsum(starts_char) - 1
     bounds = np.cumsum(sval.nchar)
     owner = np.searchsorted(bounds, char_index, side="right")
     # EOD slots own no characters; the newline before them belongs to the doc's last word.
     assert int(bounds[-1]) == int(starts_char.sum()), "slot and char streams disagree"
-
-    route = sval.cols["route"]
-    in_mem = sval.cols["memory"] >= 0
-    groups = {
-        "MORPH, frequent (in memory)": (route == Route.MORPH) & in_mem,
-        "MORPH, rare (not in memory)": (route == Route.MORPH) & ~in_mem,
-        "MEMORY": route == Route.MEMORY,
-        "SOUND": route == Route.SOUND,
-    }
-    char_per_slot: dict[str, np.ndarray] = {}
+    char_word: dict[str, np.ndarray] = {}
     for name in args.char:
         model, ca = load(name, vocab)
-        nll = per_position(model, cval, int(ca["char_ctx"]), 16)  # type: ignore[call-overload]
+        t = int(ca["char_ctx"])  # type: ignore[call-overload]
+        nll = per_position(model, cval, t, 16)["nll"]
+        tr = per_position(model, Head(ctrain, cval.n), t, 16)["nll"]
+        okt = ~np.isnan(tr) & is_char_start(ctrain.ids[: len(tr)])
+        # Continuation bytes carry loss too; BPC divides all loss by characters.
+        train_bpc[name] = float(np.nansum(tr) / okt.sum() / ln2 if okt.any() else float("nan"))
         del model
         ok = ~np.isnan(nll)
         acc = np.zeros(sval.n)
@@ -118,51 +186,85 @@ def main() -> int:
         np.add.at(acc, owner[ok], nll[ok])
         np.add.at(cnt, owner[ok], 1)
         acc[cnt == 0] = np.nan
-        # A slot is comparable only if all its chars were scored.
-        acc[cnt != sval.nchar] = np.nan
-        char_per_slot[name] = acc
-    # EOD cost belongs to the document's newline; add it to the slot model's last word.
-    eod = np.where(route == Route.EOD)[0]
-    slot_word = slot_nll.copy()
-    slot_word[eod - 1] += np.nan_to_num(slot_word[eod])
-    slot_word[eod] = np.nan
+        # A slot is comparable only if all its ids were scored.
+        ids_per_slot = np.bincount(owner, minlength=sval.n)
+        acc[cnt != ids_per_slot] = np.nan
+        char_word[name] = acc
 
-    valid = ~np.isnan(slot_word)
-    for v in char_per_slot.values():
+    # ---- tables ------------------------------------------------------------------------
+    valid = route != Route.EOD
+    for v in (*slot_word.values(), *char_word.values()):
         valid &= ~np.isnan(v)
-    ln2 = math.log(2)
-    rows = []
+    in_mem = sval.cols["memory"] >= 0
+    groups = {
+        "MORPH, frequent (in memory)": morph & in_mem,
+        "MORPH, rare (not in memory)": morph & ~in_mem,
+        "MEMORY": route == Route.MEMORY,
+        "SOUND": route == Route.SOUND,
+    }
+    seen_groups = {
+        "pair unseen (root and pattern seen)": morph & ~pair_seen & root_seen & pat_seen,
+        "root unseen": morph & ~root_seen,
+        "pair seen, word unseen": morph & pair_seen & ~word_seen,
+        "word seen, not in memory": morph & word_seen & ~in_mem,
+        "word seen, in memory": morph & word_seen & in_mem,
+    }
     total_chars = sval.nchar[valid].sum()
-    for g, mask in {"all words": route != Route.EOD, **groups}.items():
-        m = mask & valid
-        chars = sval.nchar[m].sum()
-        row = [g, f"{100 * m.sum() / valid.sum():.1f}%", f"{100 * chars / total_chars:.1f}%"]
-        row.append(f"{slot_word[m].sum() / chars / ln2:.3f}")
-        for v in char_per_slot.values():
-            row.append(f"{v[m].sum() / chars / ln2:.3f}")
-        rows.append(row)
-    wins: dict[str, list[str]] = defaultdict(list)
-    for name, v in char_per_slot.items():
-        for g, mask in groups.items():
+    models = {**{f"slot `{n}`": v for n, v in slot_word.items()},
+              **{f"char `{n}`": v for n, v in char_word.items()}}  # fmt: skip
+
+    def table(gs: dict[str, np.ndarray], first: str) -> list[str]:
+        head = [first, "Words", "Chars", *models]
+        rows = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+        for g, mask in gs.items():
             m = mask & valid
-            wins[name].append(
-                f"{g}: slot better on {100 * (slot_word[m] < v[m]).mean():.0f}% of words"
-            )
-    head = ["Group", "Words", "Chars", f"slot `{args.slot}`", *(f"char `{c}`" for c in args.char)]
+            chars = max(int(sval.nchar[m].sum()), 1)
+            row = [g, f"{int(m.sum()):,}", f"{100 * chars / total_chars:.1f}%"]
+            row += [f"{v[m].sum() / chars / ln2:.3f}" for v in models.values()]
+            rows.append("| " + " | ".join(row) + " |")
+        return rows
+
     md = [
         "# M1 per-word comparison (val)",
         "",
         "Bits per character within each group; the same words and characters for every model. "
-        f"{valid.sum():,} words scored by all models.",
+        f"{int(valid.sum()):,} words scored by all models.",
         "",
-        "| " + " | ".join(head) + " |",
-        "|" + "---|" * len(head),
-        *("| " + " | ".join(r) + " |" for r in rows),
+        *table({"all words": valid, **groups}, "Group"),
         "",
-        *(f"- `{n}`: " + "; ".join(w) for n, w in wins.items()),
+        "## MORPH words by what training saw",
         "",
+        "A pair is a root–pattern combination; a word is pair + prefix + suffix.",
+        "",
+        *table(seen_groups, "MORPH group"),
+        "",
+        "## Train/val gap (eval mode, same scoring)",
+        "",
+        "Train slice: the first train positions, as many as val has. Val: all scored words.",
+        "",
+        "| Model | Train slice BPC | Val BPC | Gap |",
+        "|---|---|---|---|",
     ]
-    Path("reports/m1/compare.md").write_text("\n".join(md), encoding="utf-8")
+    for label, v in models.items():
+        name = label.split("`")[1]
+        val_bpc = v[valid].sum() / total_chars / ln2
+        gap = val_bpc - train_bpc[name]
+        md.append(f"| {label} | {train_bpc[name]:.3f} | {val_bpc:.3f} | {gap:.3f} |")
+    for name, parts in slot_parts.items():
+        md += [
+            "",
+            f"## Components of slot `{name}` (MORPH words, bits per char)",
+            "",
+            "| MORPH group | " + " | ".join(COMPS) + " |",
+            "|" + "---|" * (len(COMPS) + 1),
+        ]
+        for g, mask in {"all MORPH": morph, **seen_groups}.items():
+            m = mask & valid
+            chars = max(int(sval.nchar[m].sum()), 1)
+            cells = [f"{np.nan_to_num(parts[c][m]).sum() / chars / ln2:.3f}" for c in COMPS]
+            md.append(f"| {g} | " + " | ".join(cells) + " |")
+    md.append("")
+    Path(args.out).write_text("\n".join(md), encoding="utf-8")
     print("\n".join(md))
     return 0
 

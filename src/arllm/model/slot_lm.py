@@ -2,7 +2,8 @@
 
 One backbone position per word. The next word is predicted by an in-slot chain:
 
-    route → pattern → root → prefix → suffix      (MORPH)
+    route → pattern → root → prefix → suffix      (MORPH, order="pattern_root")
+    route → root → pattern → prefix → suffix      (MORPH, order="root_pattern")
     route → memory id                             (MEMORY)
     route → characters … <eow>                    (SOUND, small GRU speller)
     route = EOD                                   (end of document)
@@ -24,6 +25,7 @@ from arllm.model.backbone import Backbone, BackboneConfig, init_weights
 from arllm.tokenizer.slots import Route
 
 PARTS = ("root", "pattern", "prefix", "suffix")
+ORDERS = ("pattern_root", "root_pattern")
 
 
 @dataclass
@@ -43,10 +45,18 @@ def _emb(table: nn.Embedding, idx: torch.Tensor) -> tuple[torch.Tensor, torch.Te
 
 
 class SlotLM(nn.Module):
-    def __init__(self, vocab: SlotVocab, cfg: BackboneConfig, d_speller: int = 256) -> None:
+    def __init__(
+        self,
+        vocab: SlotVocab,
+        cfg: BackboneConfig,
+        d_speller: int = 256,
+        order: str = "pattern_root",
+    ) -> None:
         super().__init__()
+        assert order in ORDERS, order
         d = cfg.d_model
         self.vocab = vocab
+        self.order = order
         self.cfg = cfg
         self.e_route = nn.Embedding(len(Route), d)
         self.e_part = nn.ModuleDict({k: nn.Embedding(getattr(vocab, k), d) for k in PARTS})
@@ -56,11 +66,12 @@ class SlotLM(nn.Module):
 
         self.head_route = nn.Linear(d, len(Route), bias=False)
         self.head_pattern = nn.Linear(d, vocab.pattern, bias=False)
-        # Output-side condition embeddings for the chain.
+        # Output-side condition embeddings for the chain. norm_second normalizes the input
+        # of the second head (root for pattern_root, pattern for root_pattern).
         self.c_pattern = nn.Embedding(vocab.pattern, d)
         self.c_root = nn.Embedding(vocab.root, d)
         self.c_prefix = nn.Embedding(vocab.prefix, d)
-        self.norm_root = nn.RMSNorm(d)
+        self.norm_second = nn.RMSNorm(d)
         self.norm_prefix = nn.RMSNorm(d)
         self.norm_suffix = nn.RMSNorm(d)
         self.head_root = nn.Linear(d, vocab.root, bias=False)
@@ -96,7 +107,8 @@ class SlotLM(nn.Module):
     ) -> dict[str, torch.Tensor]:
         """Sum of NLL (nats) over target slots 1..T, split by component, plus counts.
 
-        With ``per_slot`` the result also has ``per_slot``: NLL of each target slot (B·T).
+        With ``per_slot`` the result also has ``per_slot``: NLL of each target slot (B·T),
+        and ``per_<component>``: that component's NLL of each target slot (0 where absent).
         """
         inp = {k: v[:, :-1] for k, v in b.items()}
         tgt = {k: v[:, 1:].reshape(-1, *v.shape[2:]) for k, v in b.items()}
@@ -106,24 +118,34 @@ class SlotLM(nn.Module):
         per = F.cross_entropy(self.head_route(h).float(), route, reduction="none")
         out: dict[str, torch.Tensor] = {"route": per.sum()}
 
+        if per_slot:
+            out["per_route"] = per
+
         def add(name: str, mask: torch.Tensor, nll: torch.Tensor) -> None:
             nonlocal per
             out[name] = nll.sum()
-            per = per.index_add(0, mask.nonzero().squeeze(1), nll.to(per.dtype))
+            where = mask.nonzero().squeeze(1)
+            per = per.index_add(0, where, nll.to(per.dtype))
+            if per_slot:
+                out[f"per_{name}"] = torch.zeros_like(per).index_add(0, where, nll.to(per.dtype))
 
         m = route == Route.MORPH
         hm = h[m]
         p, r, a, s = (tgt[k][m] for k in ("pattern", "root", "prefix", "suffix"))
-        cp = self.c_pattern(p)
-        cr = cp + self.c_root(r)
-        ca = cr + self.c_prefix(a)
+        cp, cr = self.c_pattern(p), self.c_root(r)
+        cpr = cp + cr  # both stems known: condition for the affixes
+        ca = cpr + self.c_prefix(a)
 
         def ce(logits: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
             return F.cross_entropy(logits.float(), y, reduction="none")
 
-        add("pattern", m, ce(self.head_pattern(hm), p))
-        add("root", m, ce(self.head_root(self.norm_root(hm + cp)), r))
-        add("prefix", m, ce(self.head_prefix(self.norm_prefix(hm + cr)), a))
+        if self.order == "pattern_root":
+            add("pattern", m, ce(self.head_pattern(hm), p))
+            add("root", m, ce(self.head_root(self.norm_second(hm + cp)), r))
+        else:
+            add("root", m, ce(self.head_root(hm), r))
+            add("pattern", m, ce(self.head_pattern(self.norm_second(hm + cr)), p))
+        add("prefix", m, ce(self.head_prefix(self.norm_prefix(hm + cpr)), a))
         add("suffix", m, ce(self.head_suffix(self.norm_suffix(hm + ca)), s))
         mem = route == Route.MEMORY
         add("memory", mem, ce(self.head_mem(h[mem]), tgt["memory"][mem]))

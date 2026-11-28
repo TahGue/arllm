@@ -25,7 +25,7 @@ import numpy as np
 import torch
 
 from arllm.model.backbone import BackboneConfig
-from arllm.model.slot_lm import PARTS, CharLM, SlotLM, SlotVocab, n_params
+from arllm.model.slot_lm import ORDERS, PARTS, CharLM, SlotLM, SlotVocab, n_params
 from arllm.tokenizer.slots import Route
 
 DATA = Path("data/interim/slots")
@@ -124,6 +124,7 @@ def main() -> int:
     ap.add_argument("--wd", type=float, default=0.1, help="weight decay of inner matrices")
     ap.add_argument("--table-wd", type=float, default=0.1, help="decay of embeddings/heads")
     ap.add_argument("--dropout", type=float, default=0.0, help="residual dropout")
+    ap.add_argument("--order", choices=ORDERS, default="pattern_root", help="MORPH chain order")
     ap.add_argument("--eval-every", type=int, default=500)
     ap.add_argument("--name", default="")
     ap.add_argument("--seed", type=int, default=0)
@@ -145,7 +146,7 @@ def main() -> int:
         vocab = SlotVocab(
             v["root"], v["pattern"], v["prefix"], v["suffix"], v["memory"], v["chars"]
         )
-        model: torch.nn.Module = SlotLM(vocab, cfg)
+        model: torch.nn.Module = SlotLM(vocab, cfg, order=args.order)
         train: SlotData | CharData = SlotData(DATA / "train.npz")
         val: SlotData | CharData = SlotData(DATA / "val.npz")
     else:

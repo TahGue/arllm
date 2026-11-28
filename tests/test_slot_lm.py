@@ -42,13 +42,58 @@ def test_slot_lm_loss_is_finite_and_backprops() -> None:
     out["nll"].backward()
 
 
-def test_per_slot_sums_to_total() -> None:
-    model = SlotLM(SlotVocab(7, 5, 3, 4, 9, 20), BackboneConfig(32, 2, 2, max_len=16), d_speller=16)
+COMPONENTS = ("route", "pattern", "root", "prefix", "suffix", "memory", "sound")
+
+
+@pytest.mark.parametrize("order", ["pattern_root", "root_pattern"])
+def test_per_slot_sums_to_total(order: str) -> None:
+    model = SlotLM(
+        SlotVocab(7, 5, 3, 4, 9, 20),
+        BackboneConfig(32, 2, 2, max_len=16),
+        d_speller=16,
+        order=order,
+    )
     out = model(toy_batch(), per_slot=True)
-    parts = sum(out[k] for k in ("route", "pattern", "root", "prefix", "suffix", "memory", "sound"))
+    parts = sum(out[k] for k in COMPONENTS)
     assert out["per_slot"].shape == (12,)
     assert torch.allclose(out["per_slot"].sum(), out["nll"], atol=1e-4)
     assert torch.allclose(parts, out["nll"], atol=1e-4)
+    per_parts = sum(out[f"per_{k}"] for k in COMPONENTS)
+    assert torch.allclose(per_parts, out["per_slot"], atol=1e-4)
+
+
+def test_chain_order_conditioning() -> None:
+    """The second head sees the first target, never the reverse.
+
+    Only the last slot is changed: it is a target and never an input, so the backbone states
+    are identical and any change in a loss comes from the in-slot chain.
+    """
+    b = toy_batch(b=1)
+    b["route"][:, -1] = Route.MORPH
+    for k in ("root", "pattern", "prefix", "suffix"):
+        b[k][:, -1] = 1 if b[k][0, -1] < 0 else b[k][0, -1]
+    b["memory"][:, -1] = -1
+    for order, first, second in (("root_pattern", "root", "pattern"),
+                                 ("pattern_root", "pattern", "root")):  # fmt: skip
+        torch.manual_seed(0)
+        model = SlotLM(
+            SlotVocab(7, 5, 3, 4, 9, 20),
+            BackboneConfig(32, 2, 2, max_len=16),
+            d_speller=16,
+            order=order,
+        ).eval()
+        alt = {k: v.clone() for k, v in b.items()}
+        n = 7 if first == "root" else 5
+        alt[first][:, -1] = (b[first][:, -1] + 1) % n
+        with torch.no_grad():
+            o1, o2 = model(b), model(alt)
+        assert not torch.allclose(o1[second], o2[second])  # second head sees first target
+        alt = {k: v.clone() for k, v in b.items()}
+        n = 5 if first == "root" else 7
+        alt[second][:, -1] = (b[second][:, -1] + 1) % n
+        with torch.no_grad():
+            o3 = model(alt)
+        assert torch.allclose(o1[first], o3[first])  # first head is blind to second target
 
 
 def test_slot_lm_is_causal() -> None:
