@@ -60,8 +60,10 @@ class SlotLM(nn.Module):
         order: str = "pattern_root",
         letters: str = "sound",
         n_buckets: int = 32768,
+        marginal: bool = False,
     ) -> None:
         super().__init__()
+        self.marginal = marginal
         assert order in ORDERS, order
         assert letters in LETTERS, letters
         self.letters = letters
@@ -146,7 +148,7 @@ class SlotLM(nn.Module):
 
     # ---- loss --------------------------------------------------------------------------
     def forward(
-        self, b: dict[str, torch.Tensor], per_slot: bool = False
+        self, b: dict[str, torch.Tensor], per_slot: bool = False, alts: bool = False
     ) -> dict[str, torch.Tensor]:
         """Sum of NLL (nats) over target slots 1..T, split by component, plus counts.
 
@@ -196,10 +198,44 @@ class SlotLM(nn.Module):
         snd = route == Route.SOUND
         add("sound", snd, self.spell_nll(h[snd], tgt["sound"][snd]))
         out["nll"] = per.sum()
+        if alts or self.marginal:
+            # Every word string can come from several derivations; the canonical one is
+            # scored above. Marginal NLL = -log sum over all of them (always <= canonical).
+            via_mem, via_sound = self.alt_logps(h, tgt)
+            lp = torch.logsumexp(torch.stack([-per, via_mem, via_sound]), 0)
+            out["marginal"] = -lp.sum()
+            if self.marginal:  # train on the marginal likelihood (latent derivation)
+                per = -lp
+                out["nll"] = out["marginal"]
+            if per_slot:
+                out["per_marginal"] = -lp
         out["n_slots"] = torch.tensor(route.numel(), device=h.device)
         if per_slot:
             out["per_slot"] = per
         return out
+
+    def alt_logps(
+        self, h: torch.Tensor, tgt: dict[str, torch.Tensor]
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """log p of each target word through its non-canonical derivations.
+
+        Returns (via MEMORY, via SOUND), -inf where impossible. A MORPH word that is also in
+        the 30k memory can come out as its memory id; any MORPH or MEMORY word can be
+        spelled. SOUND and EOD slots have no alternative (MEMORY words have no valid MORPH
+        split by construction).
+        """
+        cap = self.cfg.softcap
+        route = tgt["route"]
+        lr = F.log_softmax(softcap(self.head_route(h).float(), cap), -1)
+        neg = torch.full_like(lr[:, 0], float("-inf"))
+        m = (route == Route.MORPH) & (tgt["memory"] >= 0)
+        lm = F.log_softmax(softcap(self.head_mem(h[m]).float(), cap), -1)
+        pm = lr[m, int(Route.MEMORY)] + lm.gather(1, tgt["memory"][m, None]).squeeze(1)
+        via_mem = neg.index_put((m.nonzero().squeeze(1),), pm)
+        s = (route == Route.MORPH) | (route == Route.MEMORY)
+        ps = lr[s, int(Route.SOUND)] - self.spell_nll(h[s], tgt["sound"][s])
+        via_sound = neg.index_put((s.nonzero().squeeze(1),), ps)
+        return via_mem, via_sound
 
     def spell_nll(self, h: torch.Tensor, chars: torch.Tensor) -> torch.Tensor:
         """NLL per word of character sequences (each ends with EOW=1, then PAD=0)."""

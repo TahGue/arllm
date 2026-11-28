@@ -154,3 +154,23 @@ def test_letters_on_every_word(letters: str) -> None:
     h1 = model.backbone(model.embed(short))
     h2 = model.backbone(model.embed(inp))
     assert torch.allclose(h1, h2[:, : h1.shape[1]], atol=1e-5)
+
+
+def test_marginal_over_derivations() -> None:
+    """Summing over derivations never costs more than the canonical one, and trains."""
+    torch.manual_seed(0)
+    vocab = SlotVocab(7, 5, 3, 4, 9, 20)
+    cfg = BackboneConfig(32, 2, 2, max_len=16)
+    b = toy_batch()
+    b["memory"] = torch.where(b["route"] == Route.SOUND, -1, b["memory"].clamp(min=0))
+    model = SlotLM(vocab, cfg, d_speller=16)
+    out = model(b, per_slot=True, alts=True)
+    assert torch.all(out["per_marginal"] <= out["per_slot"] + 1e-5)
+    snd_or_eod = (b["route"][:, 1:] >= Route.SOUND).reshape(-1)
+    assert torch.allclose(out["per_marginal"][snd_or_eod], out["per_slot"][snd_or_eod])
+    assert float(out["marginal"].detach()) < float(out["nll"].detach())
+    lat = SlotLM(vocab, cfg, d_speller=16, marginal=True)
+    o = lat(b)
+    assert torch.isfinite(o["nll"]) and torch.allclose(o["nll"], o["marginal"])
+    o["nll"].backward()
+    assert lat.head_mem.weight.grad is not None and lat.head_mem.weight.grad.any()

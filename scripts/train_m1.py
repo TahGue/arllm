@@ -101,7 +101,7 @@ def evaluate(model: torch.nn.Module, data: SlotData | CharData, kind: str, t: in
         else:
             chars += b[:, 1:].numel()  # type: ignore[union-attr]
         with torch.autocast("cuda", dtype=torch.bfloat16):
-            out = model(to_dev(b, dev))
+            out = model(to_dev(b, dev), **({"alts": True} if kind == "slot" else {}))
         for k, v in out.items():
             totals[k] += float(v)
     model.train()
@@ -131,6 +131,7 @@ def main() -> int:
     ap.add_argument("--softcap", type=float, default=0.0, help="logit soft cap (0 = off)")
     ap.add_argument("--letters", choices=LETTERS, default="sound", help="letter input")
     ap.add_argument("--n-buckets", type=int, default=32768, help="n-gram hash buckets")
+    ap.add_argument("--marginal", action="store_true", help="train on sum over derivations")
     ap.add_argument("--order", choices=ORDERS, default="pattern_root", help="MORPH chain order")
     ap.add_argument("--eval-every", type=int, default=500)
     ap.add_argument("--name", default="")
@@ -161,7 +162,12 @@ def main() -> int:
             v["root"], v["pattern"], v["prefix"], v["suffix"], v["memory"], v["chars"]
         )
         model: torch.nn.Module = SlotLM(
-            vocab, cfg, order=args.order, letters=args.letters, n_buckets=args.n_buckets
+            vocab,
+            cfg,
+            order=args.order,
+            letters=args.letters,
+            n_buckets=args.n_buckets,
+            marginal=args.marginal,
         )
         train: SlotData | CharData = SlotData(DATA / "train.npz")
         val: SlotData | CharData = SlotData(DATA / "val.npz")

@@ -65,6 +65,7 @@ def load(name: str, vocab: dict[str, int]) -> tuple[torch.nn.Module, dict[str, o
             order=a.get("order", "pattern_root"),
             letters=a.get("letters", "sound"),
             n_buckets=a.get("n_buckets", 32768),
+            marginal=a.get("marginal", False),
         )
     else:
         model = CharLM(vocab["chars"], cfg)
