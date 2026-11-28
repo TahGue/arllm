@@ -137,6 +137,7 @@ def main() -> int:
     ap.add_argument("--marginal", action="store_true", help="train on sum over derivations")
     ap.add_argument("--order", choices=ORDERS, default="pattern_root", help="MORPH chain order")
     ap.add_argument("--eval-every", type=int, default=500)
+    ap.add_argument("--data", default=str(DATA), help="slot arrays folder (build_slots --out)")
     ap.add_argument("--name", default="")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
@@ -145,7 +146,7 @@ def main() -> int:
     rng = np.random.default_rng(args.seed)
     dev = "cuda"
     torch.backends.cuda.matmul.allow_tf32 = True
-    stats = json.loads((DATA / "stats.json").read_text(encoding="utf-8"))
+    stats = json.loads((Path(args.data) / "stats.json").read_text(encoding="utf-8"))
     v = stats["vocab"]
     name = args.name or f"m1_{args.model}_s{args.seed}"
 
@@ -175,8 +176,8 @@ def main() -> int:
             sp_layers=args.sp_layers,
             d_speller=args.d_speller,
         )
-        train: SlotData | CharData = SlotData(DATA / "train.npz")
-        val: SlotData | CharData = SlotData(DATA / "val.npz")
+        train: SlotData | CharData = SlotData(Path(args.data) / "train.npz")
+        val: SlotData | CharData = SlotData(Path(args.data) / "val.npz")
     else:
         t, bs = args.char_ctx, args.char_batch
         cfg = BackboneConfig(
@@ -190,7 +191,8 @@ def main() -> int:
             softcap=args.softcap,
         )
         model = CharLM(v["chars"], cfg)
-        train, val = CharData(DATA / "train.npz"), CharData(DATA / "val.npz")
+        d = Path(args.data)
+        train, val = CharData(d / "train.npz"), CharData(d / "val.npz")
     model.to(dev)
     backbone_params = n_params(model.backbone)  # type: ignore[arg-type]
     print(f"{name}: {n_params(model) / 1e6:.1f}M params ({backbone_params / 1e6:.1f}M backbone)")
