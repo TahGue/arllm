@@ -55,3 +55,12 @@ files = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+# CUDA build of PyTorch for the `train` extra (RTX 4090, driver CUDA 13.x).
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu130", extra = "train" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true

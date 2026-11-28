@@ -101,6 +101,12 @@ Caveats:
 - **Training and evaluation are both Quranic text.** Held-out verses avoid direct leakage,
   but style and vocabulary are shared. There is no gold for Tashkeela, so accuracy on
   classical prose and MSA is unmeasured; a small hand-checked Tashkeela sample is needed.
+- **The analyzer is context-free (found 2026-11-28).** CAMeL's `MLEDisambiguator` gives
+  the same top analysis for a word alone as in its sentence, and the chooser's other
+  features come from AlKhalil, so the whole analyzer is a function of the undiacritized word.
+  "In-context" above means "per word". This lets `scripts/build_slots.py` cache roots per
+  word. The design doc's latent-analysis model (docs/design/slot-network.md §2.4) is the
+  path to real in-context choice.
 - **Token memory** mostly re-applies the root a form had elsewhere in the Quran. Report the
   no-memory figure as the analyzer's quality; use memory only when analyzing the Quran itself.
 - Seed 0 (93.9%) is just under the 95% gate, seed 1 (95.0%) just meets it: the gate is met

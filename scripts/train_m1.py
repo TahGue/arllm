@@ -1,0 +1,224 @@
+"""Train the M1 slot LM or the char baseline on the slot arrays from scripts/build_slots.py.
+
+Usage:
+    uv run --extra train python scripts/train_m1.py --model slot --steps 2500
+    uv run --extra train python scripts/train_m1.py --model char --steps 2500
+
+Both models see about the same amount of text per step (slot: 64 × 256 words; char: 78 ×
+1536 characters; ≈ 120k characters each at 7.3 characters per word) and are scored on the
+same val text form, so their bits per character (BPC) compare directly. Checkpoints go to data/interim/runs/ (not
+committed); metrics (numbers only) go to reports/m1/<run>.json.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from arllm.model.backbone import BackboneConfig
+from arllm.model.slot_lm import PARTS, CharLM, SlotLM, SlotVocab, n_params
+from arllm.tokenizer.slots import Route
+
+DATA = Path("data/interim/slots")
+CHAR0, BYTE0 = 258, 2
+COLS = ("route", *PARTS, "memory")
+MAX_WORD = 96
+
+
+class SlotData:
+    def __init__(self, path: Path) -> None:
+        z = np.load(path)
+        self.cols = {k: z[k].astype(np.int64) for k in COLS}
+        self.sound = z["sound"].astype(np.int64)
+        self.off = z["sound_off"]
+        self.n = len(self.cols["route"])
+        lens = np.diff(self.off)
+        assert lens.max() <= MAX_WORD, lens.max()
+        s = self.sound
+        is_char = (s >= CHAR0) | ((s >= BYTE0) & (s < BYTE0 + 256) & (((s - BYTE0) & 0xC0) != 0x80))
+        per_slot = np.add.reduceat(is_char.astype(np.int64), self.off[:-1])
+        # Each word owns its trailing separator (space, or the document's newline).
+        self.nchar = per_slot + (self.cols["route"] != Route.EOD)
+        self.text_chars = int(z["n_chars"])
+
+    def window(self, starts: np.ndarray, t: int) -> dict[str, torch.Tensor]:
+        idx = starts[:, None] + np.arange(t + 1)[None, :]
+        b = {k: torch.from_numpy(v[idx]) for k, v in self.cols.items()}
+        lo, ln = self.off[idx], self.off[idx + 1] - self.off[idx]
+        width = int(ln.max())
+        j = np.arange(width)
+        pos = lo[..., None] + j
+        mask = j < ln[..., None]
+        b["sound"] = torch.from_numpy(
+            np.where(mask, self.sound[np.minimum(pos, len(self.sound) - 1)], 0)
+        )
+        b["nchar"] = torch.from_numpy(self.nchar[idx])
+        return b
+
+
+class CharData:
+    def __init__(self, path: Path) -> None:
+        z = np.load(path)
+        self.ids = z["chars"].astype(np.int64)
+        self.n = len(self.ids)
+        self.text_chars = int(z["n_chars"])
+
+    def window(self, starts: np.ndarray, t: int) -> torch.Tensor:
+        return torch.from_numpy(self.ids[starts[:, None] + np.arange(t + 1)[None, :]])
+
+
+def to_dev(b: dict[str, torch.Tensor] | torch.Tensor, dev: str) -> object:
+    if isinstance(b, dict):
+        return {k: v.to(dev, non_blocking=True) for k, v in b.items()}
+    return b.to(dev, non_blocking=True)
+
+
+@torch.no_grad()
+def evaluate(model: torch.nn.Module, data: SlotData | CharData, kind: str, t: int, bs: int,
+             dev: str) -> dict[str, float]:  # fmt: skip
+    model.eval()
+    totals: dict[str, float] = defaultdict(float)
+    chars = 0
+    starts_all = np.arange(0, data.n - t - 1, t)
+    for i in range(0, len(starts_all), bs):
+        starts = starts_all[i : i + bs]
+        b = data.window(starts, t)
+        if kind == "slot":
+            assert isinstance(b, dict)
+            chars += int(b["nchar"][:, 1:].sum())
+            b.pop("nchar")
+        else:
+            chars += b[:, 1:].numel()  # type: ignore[union-attr]
+        with torch.autocast("cuda", dtype=torch.bfloat16):
+            out = model(to_dev(b, dev))
+        for k, v in out.items():
+            totals[k] += float(v)
+    model.train()
+    res = {f"bpc_{k}": totals[k] / chars / math.log(2) for k in totals if k not in ("n_slots",)}
+    res["scored_chars"] = chars
+    res["scored_fraction"] = chars / data.text_chars
+    return res
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", choices=["slot", "char"], required=True)
+    ap.add_argument("--steps", type=int, default=2500)
+    ap.add_argument("--lr", type=float, default=1.5e-3)
+    ap.add_argument("--d-model", type=int, default=512)
+    ap.add_argument("--layers", type=int, default=8)
+    ap.add_argument("--slot-ctx", type=int, default=256)
+    ap.add_argument("--char-ctx", type=int, default=1536)
+    ap.add_argument("--slot-batch", type=int, default=64)
+    ap.add_argument("--char-batch", type=int, default=78)
+    ap.add_argument("--eval-every", type=int, default=500)
+    ap.add_argument("--name", default="")
+    ap.add_argument("--seed", type=int, default=0)
+    args = ap.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+    torch.manual_seed(args.seed)
+    rng = np.random.default_rng(args.seed)
+    dev = "cuda"
+    torch.backends.cuda.matmul.allow_tf32 = True
+    stats = json.loads((DATA / "stats.json").read_text(encoding="utf-8"))
+    v = stats["vocab"]
+    name = args.name or f"m1_{args.model}_s{args.seed}"
+
+    if args.model == "slot":
+        t, bs = args.slot_ctx, args.slot_batch
+        cfg = BackboneConfig(args.d_model, args.layers, args.d_model // 64, max_len=t)
+        vocab = SlotVocab(
+            v["root"], v["pattern"], v["prefix"], v["suffix"], v["memory"], v["chars"]
+        )
+        model: torch.nn.Module = SlotLM(vocab, cfg)
+        train: SlotData | CharData = SlotData(DATA / "train.npz")
+        val: SlotData | CharData = SlotData(DATA / "val.npz")
+    else:
+        t, bs = args.char_ctx, args.char_batch
+        cfg = BackboneConfig(args.d_model, args.layers, args.d_model // 64, max_len=t)
+        model = CharLM(v["chars"], cfg)
+        train, val = CharData(DATA / "train.npz"), CharData(DATA / "val.npz")
+    model.to(dev)
+    backbone_params = n_params(model.backbone)  # type: ignore[arg-type]
+    print(f"{name}: {n_params(model) / 1e6:.1f}M params ({backbone_params / 1e6:.1f}M backbone)")
+
+    decay = [p for p in model.parameters() if p.dim() >= 2]
+    no_decay = [p for p in model.parameters() if p.dim() < 2]
+    opt = torch.optim.AdamW(
+        [{"params": decay, "weight_decay": 0.1}, {"params": no_decay, "weight_decay": 0.0}],
+        lr=args.lr, betas=(0.9, 0.95), fused=True,
+    )  # fmt: skip
+    warm, cool = 200, int(0.2 * args.steps)  # warmup-stable-decay schedule
+
+    def lr_at(step: int) -> float:
+        if step < warm:
+            return args.lr * (step + 1) / warm
+        if step > args.steps - cool:
+            return args.lr * max(0.0, (args.steps - step) / cool)
+        return args.lr
+
+    log: list[dict[str, float]] = []
+    t0 = time.time()
+    run_chars = 0.0
+    run_nll = 0.0
+    for step in range(args.steps):
+        for g in opt.param_groups:
+            g["lr"] = lr_at(step)
+        starts = rng.integers(0, train.n - t - 1, size=bs)
+        b = train.window(starts, t)
+        if isinstance(b, dict):
+            nchar = float(b.pop("nchar")[:, 1:].sum())
+        else:
+            nchar = float(b[:, 1:].numel())
+        with torch.autocast("cuda", dtype=torch.bfloat16):
+            out = model(to_dev(b, dev))
+        loss = out["nll"] / out["n_slots"]
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+        run_nll += float(out["nll"].detach())
+        run_chars += nchar
+        if (step + 1) % 100 == 0:
+            bpc = run_nll / run_chars / math.log(2)
+            el = time.time() - t0
+            print(f"step {step + 1} train_bpc {bpc:.4f} lr {lr_at(step):.2e} {el:.0f}s", flush=True)
+            run_nll = run_chars = 0.0
+        if (step + 1) % args.eval_every == 0 or step + 1 == args.steps:
+            ev = evaluate(model, val, args.model, t, bs, dev)
+            ev.update(step=step + 1, seconds=time.time() - t0)
+            log.append(ev)
+            print("  val", {k: round(x, 4) for k, x in ev.items()}, flush=True)
+
+    run_dir = Path("data/interim/runs") / name
+    run_dir.mkdir(parents=True, exist_ok=True)
+    torch.save({"model": model.state_dict(), "args": vars(args)}, run_dir / "model.pt")
+    rep = {
+        "name": name,
+        "args": vars(args),
+        "params": n_params(model),
+        "backbone_params": backbone_params,
+        "train_tokens": train.n,
+        "chars_per_step": stats["train"]["chars"] / stats["train"]["tokens"] * bs * t
+        if args.model == "slot"
+        else bs * t,
+        "data": {k: stats[k] for k in ("vocab", "train", "val")},
+        "log": log,
+    }
+    out_path = Path("reports/m1") / f"{name}.json"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(rep, indent=1), encoding="utf-8")
+    print(f"wrote {out_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
