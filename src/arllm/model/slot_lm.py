@@ -91,15 +91,25 @@ class SlotLM(nn.Module):
         return out
 
     # ---- loss --------------------------------------------------------------------------
-    def forward(self, b: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
-        """Sum of NLL (nats) over target slots 1..T, split by component, plus counts."""
+    def forward(
+        self, b: dict[str, torch.Tensor], per_slot: bool = False
+    ) -> dict[str, torch.Tensor]:
+        """Sum of NLL (nats) over target slots 1..T, split by component, plus counts.
+
+        With ``per_slot`` the result also has ``per_slot``: NLL of each target slot (B·T).
+        """
         inp = {k: v[:, :-1] for k, v in b.items()}
         tgt = {k: v[:, 1:].reshape(-1, *v.shape[2:]) for k, v in b.items()}
         h = self.backbone(self.embed(inp))
         h = h.reshape(-1, h.shape[-1])
-        out: dict[str, torch.Tensor] = {}
         route = tgt["route"]
-        out["route"] = F.cross_entropy(self.head_route(h), route, reduction="sum")
+        per = F.cross_entropy(self.head_route(h).float(), route, reduction="none")
+        out: dict[str, torch.Tensor] = {"route": per.sum()}
+
+        def add(name: str, mask: torch.Tensor, nll: torch.Tensor) -> None:
+            nonlocal per
+            out[name] = nll.sum()
+            per = per.index_add(0, mask.nonzero().squeeze(1), nll.to(per.dtype))
 
         m = route == Route.MORPH
         hm = h[m]
@@ -107,36 +117,35 @@ class SlotLM(nn.Module):
         cp = self.c_pattern(p)
         cr = cp + self.c_root(r)
         ca = cr + self.c_prefix(a)
-        out["pattern"] = F.cross_entropy(self.head_pattern(hm), p, reduction="sum")
-        out["root"] = F.cross_entropy(self.head_root(self.norm_root(hm + cp)), r, reduction="sum")
-        out["prefix"] = F.cross_entropy(
-            self.head_prefix(self.norm_prefix(hm + cr)), a, reduction="sum"
-        )
-        out["suffix"] = F.cross_entropy(
-            self.head_suffix(self.norm_suffix(hm + ca)), s, reduction="sum"
-        )
 
+        def ce(logits: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+            return F.cross_entropy(logits.float(), y, reduction="none")
+
+        add("pattern", m, ce(self.head_pattern(hm), p))
+        add("root", m, ce(self.head_root(self.norm_root(hm + cp)), r))
+        add("prefix", m, ce(self.head_prefix(self.norm_prefix(hm + cr)), a))
+        add("suffix", m, ce(self.head_suffix(self.norm_suffix(hm + ca)), s))
         mem = route == Route.MEMORY
-        out["memory"] = F.cross_entropy(self.head_mem(h[mem]), tgt["memory"][mem], reduction="sum")
-
+        add("memory", mem, ce(self.head_mem(h[mem]), tgt["memory"][mem]))
         snd = route == Route.SOUND
-        out["sound"] = self.spell_nll(h[snd], tgt["sound"][snd])
-        out["nll"] = sum(out.values())  # type: ignore[assignment]
+        add("sound", snd, self.spell_nll(h[snd], tgt["sound"][snd]))
+        out["nll"] = per.sum()
         out["n_slots"] = torch.tensor(route.numel(), device=h.device)
+        if per_slot:
+            out["per_slot"] = per
         return out
 
     def spell_nll(self, h: torch.Tensor, chars: torch.Tensor) -> torch.Tensor:
-        """NLL of character sequences (each ends with EOW=1, then PAD=0) given slot states."""
+        """NLL per word of character sequences (each ends with EOW=1, then PAD=0)."""
         if h.shape[0] == 0:
-            return h.sum() * 0.0
+            return h.new_zeros(0)
         h0 = torch.tanh(self.sp_init(h)).unsqueeze(0)
         bos = torch.ones_like(chars[:, :1])  # EOW doubles as begin-of-word
         x = self.sp_emb(torch.cat([bos, chars[:, :-1]], dim=1))
         y, _ = self.sp_gru(x.to(h0.dtype), h0)
-        logits = self.sp_out(y)
-        return F.cross_entropy(
-            logits.reshape(-1, logits.shape[-1]), chars.reshape(-1), ignore_index=0, reduction="sum"
-        )
+        logits = self.sp_out(y).float()
+        nll = F.cross_entropy(logits.transpose(1, 2), chars, ignore_index=0, reduction="none")
+        return nll.sum(1)
 
 
 class CharLM(nn.Module):
@@ -149,13 +158,14 @@ class CharLM(nn.Module):
         self.backbone = Backbone(cfg)
         init_weights(self)
 
-    def forward(self, ids: torch.Tensor) -> dict[str, torch.Tensor]:
+    def forward(self, ids: torch.Tensor, per_slot: bool = False) -> dict[str, torch.Tensor]:
         h = self.backbone(self.emb(ids[:, :-1]))
-        logits = h @ self.emb.weight.T
-        nll = F.cross_entropy(
-            logits.reshape(-1, logits.shape[-1]), ids[:, 1:].reshape(-1), reduction="sum"
-        )
-        return {"nll": nll, "n_slots": torch.tensor(ids[:, 1:].numel(), device=ids.device)}
+        logits = (h @ self.emb.weight.T).float()
+        per = F.cross_entropy(logits.transpose(1, 2), ids[:, 1:], reduction="none").reshape(-1)
+        out = {"nll": per.sum(), "n_slots": torch.tensor(per.numel(), device=ids.device)}
+        if per_slot:
+            out["per_slot"] = per
+        return out
 
 
 def n_params(model: nn.Module) -> int:

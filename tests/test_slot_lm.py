@@ -42,6 +42,15 @@ def test_slot_lm_loss_is_finite_and_backprops() -> None:
     out["nll"].backward()
 
 
+def test_per_slot_sums_to_total() -> None:
+    model = SlotLM(SlotVocab(7, 5, 3, 4, 9, 20), BackboneConfig(32, 2, 2, max_len=16), d_speller=16)
+    out = model(toy_batch(), per_slot=True)
+    parts = sum(out[k] for k in ("route", "pattern", "root", "prefix", "suffix", "memory", "sound"))
+    assert out["per_slot"].shape == (12,)
+    assert torch.allclose(out["per_slot"].sum(), out["nll"], atol=1e-4)
+    assert torch.allclose(parts, out["nll"], atol=1e-4)
+
+
 def test_slot_lm_is_causal() -> None:
     """Changing the last input slot must not change the loss of earlier targets."""
     torch.manual_seed(0)

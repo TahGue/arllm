@@ -6,7 +6,8 @@ Usage:
 
 Both models see about the same amount of text per step (slot: 64 × 256 words; char: 78 ×
 1536 characters; ≈ 120k characters each at 7.3 characters per word) and are scored on the
-same val text form, so their bits per character (BPC) compare directly. Checkpoints go to data/interim/runs/ (not
+same val text form, so their bits per character (BPC) compare directly. The char model uses
+--accum 3 to fit in 24 GB. Checkpoints go to data/interim/runs/ (not
 committed); metrics (numbers only) go to reports/m1/<run>.json.
 """
 
@@ -119,6 +120,7 @@ def main() -> int:
     ap.add_argument("--char-ctx", type=int, default=1536)
     ap.add_argument("--slot-batch", type=int, default=64)
     ap.add_argument("--char-batch", type=int, default=78)
+    ap.add_argument("--accum", type=int, default=1, help="micro-batches per step")
     ap.add_argument("--eval-every", type=int, default=500)
     ap.add_argument("--name", default="")
     ap.add_argument("--seed", type=int, default=0)
@@ -173,27 +175,26 @@ def main() -> int:
         for g in opt.param_groups:
             g["lr"] = lr_at(step)
         starts = rng.integers(0, train.n - t - 1, size=bs)
-        b = train.window(starts, t)
-        if isinstance(b, dict):
-            nchar = float(b.pop("nchar")[:, 1:].sum())
-        else:
-            nchar = float(b[:, 1:].numel())
-        with torch.autocast("cuda", dtype=torch.bfloat16):
-            out = model(to_dev(b, dev))
-        loss = out["nll"] / out["n_slots"]
         opt.zero_grad(set_to_none=True)
-        loss.backward()
+        for chunk in np.array_split(starts, args.accum):  # gradient accumulation
+            b = train.window(chunk, t)
+            if isinstance(b, dict):
+                run_chars += float(b.pop("nchar")[:, 1:].sum())
+            else:
+                run_chars += float(b[:, 1:].numel())
+            with torch.autocast("cuda", dtype=torch.bfloat16):
+                out = model(to_dev(b, dev))
+            (out["nll"] / (bs * t)).backward()
+            run_nll += float(out["nll"].detach())
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
-        run_nll += float(out["nll"].detach())
-        run_chars += nchar
         if (step + 1) % 100 == 0:
             bpc = run_nll / run_chars / math.log(2)
             el = time.time() - t0
             print(f"step {step + 1} train_bpc {bpc:.4f} lr {lr_at(step):.2e} {el:.0f}s", flush=True)
             run_nll = run_chars = 0.0
         if (step + 1) % args.eval_every == 0 or step + 1 == args.steps:
-            ev = evaluate(model, val, args.model, t, bs, dev)
+            ev = evaluate(model, val, args.model, t, max(1, bs // args.accum), dev)
             ev.update(step=step + 1, seconds=time.time() - t0)
             log.append(ev)
             print("  val", {k: round(x, 4) for k, x in ev.items()}, flush=True)
