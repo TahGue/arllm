@@ -145,6 +145,58 @@ derivations (MORPH and MEMORY can both produce a frequent word; slot BPC current
 only the canonical one), output heads that share structure (radical-factored roots, a
 letter-level decoder for every word, as in HAT), and fewer, better-regularized output rows.
 
+## E4: canonical-derivation penalty and training on the sum over derivations (round 5)
+
+A word string usually has several derivations in the slot model: a MORPH word that is also
+in the 30k memory can come out as its memory id, and any MORPH or MEMORY word can be spelled
+by the speller. Slot BPC so far scored only the canonical one. `--marginal` trains on
+−log Σ p(derivation) instead (the derivation becomes latent); `scripts/eval_marginal.py`
+measures the penalty on trained checkpoints. wd 0.8, lr 1.5e-3.
+
+**Penalty of models trained on the canonical derivation** (they never trained the memory
+head or speller on MORPH words):
+
+| Run | Canonical BPC | Marginal BPC | Penalty |
+|---|---|---|---|
+| M1 (wd 0.1) | 1.2992 | 1.2936 | 0.0056 |
+| wd 0.8 | 1.2819 | 1.2765 | 0.0054 |
+| wd 0.8 + letter n-grams | 1.2834 | 1.2778 | 0.0056 |
+
+**Training on the marginal:**
+
+| Run | Val BPC (s0 / s1) |
+|---|---|
+| canonical, wd 0.8 | 1.282 / 1.286 |
+| **marginal, wd 0.8** | **1.250 / 1.257** |
+| char, same backbone, wd 0.8 | 1.194 |
+
+**The largest single gain so far: −0.030 BPC on both seeds.** The slot-vs-char gap falls
+from 0.088 to 0.060. Training costs about 1.7× more time per step (the speller now runs on
+every word: 734 s vs 430 s).
+
+Where the probability goes (`scripts/route_posterior.py`, val, share of each word's
+probability by derivation, s0):
+
+| Words | n | Canonical | Via memory id | Via speller |
+|---|---|---|---|---|
+| wd 0.8 canonical model: MORPH in memory | 77,183 | 1.00 | 0.00 | 0.00 |
+| wd 0.8 canonical model: MORPH not in memory | 37,478 | 0.96 | — | 0.04 |
+| **marginal model: MORPH in memory** | 77,183 | **0.11** | **0.89** | 0.01 |
+| marginal model: MORPH not in memory | 37,478 | 0.87 | — | 0.13 |
+| marginal model: MEMORY | 113,968 | 0.93 | — | 0.07 |
+
+**Given the choice, the model abandons the root–pattern factorization for frequent
+words** and predicts them as whole memory ids (89%). It keeps the factorization for rare
+rooted words (87%) and spells the rest. The canonical components in the eval log rise
+(route 0.11 → 0.26, pattern 0.38 → 0.54 BPC) because the canonical path no longer carries
+those words, not because the model got worse.
+
+This sharpens the project's question: morphology is worth its cost only where whole-word
+memory runs out, the long tail. The next tests are (1) a larger memory (does the MORPH share
+keep shrinking?), (2) the held-out root–pattern pair split, where only MORPH or the speller
+can produce the word, and (3) a letter-level decoder for every word (HAT), since the
+speller already takes 7–13% of the mass with a small GRU.
+
 ## What this changes
 
 1. Drop chain order as a lever; keep `pattern_root` as the default (no difference).
