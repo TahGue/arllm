@@ -9,8 +9,9 @@ seed, the same 25.2M-parameter backbone, the same text per step (about 120k char
 
 | | Val BPC | Train time |
 |---|---|---|
-| Char LM | **1.216** | 38 min |
-| Slot LM (M1) | 1.299 | **7 min** |
+| Char LM, same backbone (25.4M params) | 1.216 | 38 min |
+| Char LM, same total params (57.0M, d=768) | **1.196** | 64 min |
+| Slot LM (M1, 69.7M params, 25.2M backbone) | 1.299 | **7 min** |
 
 **At equal steps and an equal backbone, M1 loses to the character model by 0.08 BPC (7%).**
 It trains about 5× faster because it has one position per word instead of about 7.3. The
@@ -56,4 +57,5 @@ FLOPs is untested: the char model used about 5× more compute.
 
 - One seed, one data size, one val set of 23 documents.
 - The char model's val curve is noisy (1.300 at step 3000, then 1.353 at step 3500).
-- The parameter-matched char model (d=768) was still training when this was written.
+- The parameter-matched char model (d=768) gains 0.02 BPC over the smaller one in every word
+  group; the conclusions above hold against both.

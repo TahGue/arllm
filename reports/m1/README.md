@@ -4,6 +4,7 @@ Bits per character on the val split, all on the same text form (tokens joined by
 
 | Run | Params (backbone) | Context | Steps | Train time | **Val BPC** |
 |---|---|---|---|---|---|
+| m1_char768_s0 | 57.0M (56.6M) | 1536 chars | 5000 | 64 min | **1.1963** |
 | m1_char_s0 | 25.4M (25.2M) | 1536 chars | 5000 | 38 min | **1.2160** |
 | m1_slot_s0 | 69.7M (25.2M) | 256 words | 5000 | 7 min | **1.2992** |
 
@@ -21,5 +22,6 @@ Bits per character on the val split, all on the same text form (tokens joined by
 
 ## Learning curves (val BPC)
 
+- m1_char768_s0: 500: 1.578, 1000: 1.412, 1500: 1.352, 2000: 1.307, 2500: 1.285, 3000: 1.270, 3500: 1.314, 4000: 1.249, 4500: 1.227, 5000: 1.196
 - m1_char_s0: 500: 1.636, 1000: 1.448, 1500: 1.385, 2000: 1.340, 2500: 1.316, 3000: 1.300, 3500: 1.353, 4000: 1.277, 4500: 1.248, 5000: 1.216
 - m1_slot_s0: 500: 1.564, 1000: 1.450, 1500: 1.403, 2000: 1.379, 2500: 1.361, 3000: 1.350, 3500: 1.344, 4000: 1.341, 4500: 1.311, 5000: 1.299
