@@ -78,9 +78,12 @@ letters of MORPH/MEMORY words, both point the same way.
 | table wd 0, wd 0.4 (s0) | 1.290 |
 | table wd 0, wd 0.8 (s0) | **1.282** |
 | table wd 0, wd 1.6 (s0) | 1.293 |
+| table wd 0.1, wd 0.8 (s0) | **1.282** |
+| table wd 0.8, wd 0.8 (s0) | 1.300 |
 
-Table decay has no effect. Stronger decay on the inner matrices helps a little (−0.016 at
-0.8, one seed); it needs a second seed before it becomes the default.
+Small table decay (0 or 0.1) makes no difference; large table decay (0.8) cancels the gain.
+Stronger decay on the inner matrices helps a little (−0.016 at 0.8, two configurations,
+one seed each); it needs a second seed before it becomes the default.
 
 ## What this changes
 
