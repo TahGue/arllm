@@ -174,3 +174,25 @@ def test_marginal_over_derivations() -> None:
     assert torch.isfinite(o["nll"]) and torch.allclose(o["nll"], o["marginal"])
     o["nll"].backward()
     assert lat.head_mem.weight.grad is not None and lat.head_mem.weight.grad.any()
+
+
+def test_transformer_speller() -> None:
+    """The tf speller scores each word on its own (chunking and length-sorting don't leak)."""
+    torch.manual_seed(0)
+    vocab = SlotVocab(7, 5, 3, 4, 9, 20)
+    model = SlotLM(vocab, BackboneConfig(32, 2, 2, max_len=16), d_speller=16, speller="tf")
+    model.eval()
+    chars = torch.tensor([[5, 6, 1, 0, 0], [7, 1, 0, 0, 0], [5, 6, 8, 9, 1]])
+    h = torch.randn(3, 32)
+    full = model.spell_nll(h, chars)
+    one = torch.stack([model.spell_nll(h[i : i + 1], chars[i : i + 1])[0] for i in range(3)])
+    assert torch.allclose(full, one, atol=1e-5)
+    # The letters themselves are scored: changing two of them changes the word's loss.
+    a = model.spell_nll(h[2:], torch.tensor([[5, 6, 8, 9, 1]]))
+    b = model.spell_nll(h[2:], torch.tensor([[5, 6, 4, 4, 1]]))
+    assert not torch.allclose(a, b)
+    out = SlotLM(vocab, BackboneConfig(32, 2, 2, max_len=16), d_speller=16, speller="tf")(
+        toy_batch()
+    )
+    assert torch.isfinite(out["nll"])
+    out["nll"].backward()

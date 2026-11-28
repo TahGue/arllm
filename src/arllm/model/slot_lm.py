@@ -33,6 +33,9 @@ LETTERS = ("sound", "mean", "ngram")
 """Which input words show the backbone their letters: only SOUND words (M1), every word
 (mean of letter embeddings), or every word through hashed letter n-grams."""
 NGRAMS = (1, 2, 3, 4)
+SPELLERS = ("gru", "tf")
+MAX_LETTERS = 128  # longest spelled word (incl. EOW) the transformer speller accepts
+SPELL_CHUNK = 4096
 
 
 @dataclass
@@ -61,8 +64,12 @@ class SlotLM(nn.Module):
         letters: str = "sound",
         n_buckets: int = 32768,
         marginal: bool = False,
+        speller: str = "gru",
+        sp_layers: int = 3,
     ) -> None:
         super().__init__()
+        assert speller in SPELLERS, speller
+        self.speller = speller
         self.marginal = marginal
         assert order in ORDERS, order
         assert letters in LETTERS, letters
@@ -97,7 +104,12 @@ class SlotLM(nn.Module):
         # Speller for SOUND words.
         self.sp_init = nn.Linear(d, d_speller)
         self.sp_emb = nn.Embedding(vocab.chars, d_speller)
-        self.sp_gru = nn.GRU(d_speller, d_speller, batch_first=True)
+        if speller == "gru":
+            self.sp_gru = nn.GRU(d_speller, d_speller, batch_first=True)
+        else:  # letter-level transformer decoder with the slot state as prefix (HAT-style)
+            self.sp_dec = Backbone(
+                BackboneConfig(d_speller, sp_layers, max(1, d_speller // 64), max_len=MAX_LETTERS)
+            )
         self.sp_out = nn.Linear(d_speller, vocab.chars, bias=False)
         init_weights(self)
 
@@ -241,6 +253,8 @@ class SlotLM(nn.Module):
         """NLL per word of character sequences (each ends with EOW=1, then PAD=0)."""
         if h.shape[0] == 0:
             return h.new_zeros(0)
+        if self.speller == "tf":
+            return self._spell_tf(h, chars)
         h0 = torch.tanh(self.sp_init(h)).unsqueeze(0)
         bos = torch.ones_like(chars[:, :1])  # EOW doubles as begin-of-word
         x = self.sp_emb(torch.cat([bos, chars[:, :-1]], dim=1))
@@ -248,6 +262,25 @@ class SlotLM(nn.Module):
         logits = softcap(self.sp_out(y).float(), self.cfg.softcap)
         nll = F.cross_entropy(logits.transpose(1, 2), chars, ignore_index=0, reduction="none")
         return nll.sum(1)
+
+    def _spell_tf(self, h: torch.Tensor, chars: torch.Tensor) -> torch.Tensor:
+        """Transformer speller: [proj(h), c_0 .. c_{L-2}] -> c_0 .. c_{L-1}, causal.
+
+        Words are sorted by length and run in chunks, each cut to its own longest word, so
+        one long word does not pad the whole batch.
+        """
+        lens = (chars > 0).sum(1)
+        order = torch.argsort(lens)
+        nll = torch.zeros(h.shape[0], device=h.device)
+        for idx in torch.split(order, SPELL_CHUNK):
+            w = int(lens[idx].max())
+            c = chars[idx, :w]
+            x0 = self.sp_init(h[idx]).unsqueeze(1)
+            x = torch.cat([x0, self.sp_emb(c[:, :-1]).to(x0.dtype)], 1)
+            logits = softcap(self.sp_out(self.sp_dec(x)).float(), self.cfg.softcap)
+            part = F.cross_entropy(logits.transpose(1, 2), c, ignore_index=0, reduction="none")
+            nll = nll.index_put((idx,), part.sum(1))
+        return nll
 
 
 class CharLM(nn.Module):
