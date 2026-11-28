@@ -52,6 +52,17 @@ python_version = "3.11"
 strict = true
 files = ["src"]
 
+# CI installs only the dev group: torch, scikit-learn and CAMeL Tools come from the
+# train/morph extras and may be absent (or untyped), so mypy must not need them.
+[[tool.mypy.overrides]]
+module = ["torch", "torch.*", "sklearn", "sklearn.*", "camel_tools", "camel_tools.*"]
+ignore_missing_imports = true
+
+# Without torch installed, nn.Module is Any; allow subclassing it there.
+[[tool.mypy.overrides]]
+module = ["arllm.model.*"]
+disallow_subclassing_any = false
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

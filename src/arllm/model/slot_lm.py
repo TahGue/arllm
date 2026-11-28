@@ -16,6 +16,7 @@ canonical derivation of each word, in nats.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import cast
 
 import torch
 import torch.nn.functional as F
@@ -104,7 +105,7 @@ class SlotLM(nn.Module):
         x = self.e_route(route)
         morph = (route == Route.MORPH).unsqueeze(-1)
         for k in PARTS:
-            e, _ = _emb(self.e_part[k], b[k])  # type: ignore[arg-type]
+            e, _ = _emb(cast(nn.Embedding, self.e_part[k]), b[k])
             x = x + e * morph
         e, _ = _emb(self.e_mem, b["memory"])
         x = x + e

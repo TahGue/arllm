@@ -29,9 +29,9 @@ class CamelWord:
 class CamelRunner:
     def __init__(self) -> None:
         warnings.filterwarnings("ignore")
-        from camel_tools.disambig.mle import MLEDisambiguator  # type: ignore[import-untyped]
-        from camel_tools.morphology.analyzer import Analyzer  # type: ignore[import-untyped]
-        from camel_tools.morphology.database import MorphologyDB  # type: ignore[import-untyped]
+        from camel_tools.disambig.mle import MLEDisambiguator
+        from camel_tools.morphology.analyzer import Analyzer
+        from camel_tools.morphology.database import MorphologyDB
 
         db = MorphologyDB.builtin_db()
         self.analyzer = Analyzer(db)

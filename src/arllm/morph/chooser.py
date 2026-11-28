@@ -135,7 +135,7 @@ class Chooser:
         ]
 
     def fit(self, records: Sequence[Record], alk: dict[str, list[alkhalil.Analysis]]) -> Chooser:
-        from sklearn.linear_model import LogisticRegression  # type: ignore[import-untyped]
+        from sklearn.linear_model import LogisticRegression
 
         self.memory = Memory.from_records(records)
         x: list[list[float]] = []
