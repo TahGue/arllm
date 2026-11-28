@@ -91,8 +91,34 @@ is the new default for slot runs (`--wd 0.8`, table wd stays 0.1).
 **Residual dropout does not help at 4 epochs.** With wd 0.8 it raises train BPC
 (0.835 → 0.866 → 0.890 at dropout 0 / 0.1 / 0.2) and val BPC by 0.006–0.007. Gao et al.'s
 gain came at 120 epochs; at 4 epochs dropout only slows fitting. Revisit it if runs grow to
-many more epochs (report T1.4). The same recipe still has to be applied to the char
-baseline before the slot-vs-char gap is re-measured.
+many more epochs (report T1.4).
+
+## Stability pack, learning rate, and the char baseline at wd 0.8 (round 3)
+
+All runs: wd 0.8, table wd 0.1, seed 0, 5,000 steps. "Pack" = QK-norm + zero-initialized
+attention/MLP output projections + logit soft cap 15 on every head (modded-nanogpt records
+#5/#18; report run 4).
+
+| Run | Val BPC | Train BPC (last 100 steps) |
+|---|---|---|
+| slot, lr 1.5e-3 (reference) | 1.282 | 0.835 |
+| slot, pack, lr 1.5e-3 | **1.280** | 0.825 |
+| slot, lr 3e-3 | 1.290 | 0.865 |
+| slot, pack, lr 3e-3 | 1.283 | 0.850 |
+| slot, pack, lr 6e-3 | 1.311 | 0.903 |
+| **char, same backbone, wd 0.8** | **1.194** | 0.833 |
+
+- **The pack is neutral** (−0.002, inside the seed spread of these runs). It makes a higher
+  learning rate safer (3e-3: 1.290 without, 1.283 with) but does not make it better.
+- **Higher learning rates hurt.** The report's guess that 1.5e-3 is too low (Wen et al.'s
+  4e-3–8e-3 at 130M+) does not hold here; keep 1.5e-3.
+- **The char model gains more from wd 0.8 than the slot model:** 1.216 → 1.194 (−0.022)
+  against −0.015 for slot. The 25M char model now matches the 57M d=768 char model at
+  wd 0.1 (1.196). **The slot-vs-char gap is 0.088, not smaller than before (0.083).** Better
+  regularization helps both models and does not close the gap, so the deficit is not just
+  under-regularized tables.
+
+Current best recipe: slot 1.280 (pack) / 1.282, char 1.194, both at wd 0.8 and lr 1.5e-3.
 
 ## What this changes
 
