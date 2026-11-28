@@ -28,6 +28,12 @@ PARTS = ("root", "pattern", "prefix", "suffix")
 ORDERS = ("pattern_root", "root_pattern")
 
 
+LETTERS = ("sound", "mean", "ngram")
+"""Which input words show the backbone their letters: only SOUND words (M1), every word
+(mean of letter embeddings), or every word through hashed letter n-grams."""
+NGRAMS = (1, 2, 3, 4)
+
+
 @dataclass
 class SlotVocab:
     root: int
@@ -51,9 +57,14 @@ class SlotLM(nn.Module):
         cfg: BackboneConfig,
         d_speller: int = 256,
         order: str = "pattern_root",
+        letters: str = "sound",
+        n_buckets: int = 32768,
     ) -> None:
         super().__init__()
         assert order in ORDERS, order
+        assert letters in LETTERS, letters
+        self.letters = letters
+        self.n_buckets = n_buckets
         d = cfg.d_model
         self.vocab = vocab
         self.order = order
@@ -62,6 +73,8 @@ class SlotLM(nn.Module):
         self.e_part = nn.ModuleDict({k: nn.Embedding(getattr(vocab, k), d) for k in PARTS})
         self.e_mem = nn.Embedding(vocab.memory, d)
         self.e_char = nn.Embedding(vocab.chars, d, padding_idx=0)
+        if letters == "ngram":
+            self.e_ngram = nn.Embedding(n_buckets, d)
         self.backbone = Backbone(cfg)
 
         self.head_route = nn.Linear(d, len(Route), bias=False)
@@ -97,9 +110,38 @@ class SlotLM(nn.Module):
         x = x + e
         sound = b["sound"]  # B×T×L, PAD = 0
         n = (sound > 1).sum(-1, keepdim=True).clamp(min=1)
+        if self.letters == "ngram":
+            out_ng: torch.Tensor = x + self.ngram_pool(sound)
+            return out_ng
         pooled = self.e_char(sound).sum(-2) / n
-        out: torch.Tensor = x + pooled * (route == Route.SOUND).unsqueeze(-1)
+        if self.letters == "sound":  # M1: only spelled-out words show their letters
+            pooled = pooled * (route == Route.SOUND).unsqueeze(-1)
+        out: torch.Tensor = x + pooled
         return out
+
+    def ngram_pool(self, sound: torch.Tensor) -> torch.Tensor:
+        """Mean of hashed letter 1- to 4-gram embeddings of each word (BLT-style).
+
+        The word is framed by EOW (=1) on both sides, so n-grams at the edges differ from
+        those inside. Windows that touch padding are dropped.
+        """
+        shape = sound.shape[:-1]
+        x = F.pad(sound.reshape(-1, sound.shape[-1]), (1, 0), value=1)  # (N, L+1)
+        idx, wts = [], []
+        for n in NGRAMS:
+            if x.shape[1] < n:
+                continue
+            w = x.unfold(1, n, 1)  # (N, L+2-n, n)
+            ok = (w > 0).all(-1)
+            h = torch.full_like(w[..., 0], n)
+            for k in range(n):
+                h = (h * 1_000_003 + w[..., k]) % 2_147_483_647
+            idx.append(h % self.n_buckets)
+            wts.append(ok.to(torch.float32))
+        i, wt = torch.cat(idx, 1), torch.cat(wts, 1)
+        wt = wt / wt.sum(1, keepdim=True).clamp(min=1)
+        out = F.embedding_bag(i, self.e_ngram.weight, per_sample_weights=wt, mode="sum")
+        return out.reshape(*shape, -1)
 
     # ---- loss --------------------------------------------------------------------------
     def forward(

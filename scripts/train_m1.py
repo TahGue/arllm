@@ -25,7 +25,7 @@ import numpy as np
 import torch
 
 from arllm.model.backbone import BackboneConfig
-from arllm.model.slot_lm import ORDERS, PARTS, CharLM, SlotLM, SlotVocab, n_params
+from arllm.model.slot_lm import LETTERS, ORDERS, PARTS, CharLM, SlotLM, SlotVocab, n_params
 from arllm.tokenizer.slots import Route
 
 DATA = Path("data/interim/slots")
@@ -129,6 +129,8 @@ def main() -> int:
     ap.add_argument("--qk-norm", action="store_true", help="RMSNorm on queries and keys")
     ap.add_argument("--zero-init", action="store_true", help="zero output projections")
     ap.add_argument("--softcap", type=float, default=0.0, help="logit soft cap (0 = off)")
+    ap.add_argument("--letters", choices=LETTERS, default="sound", help="letter input")
+    ap.add_argument("--n-buckets", type=int, default=32768, help="n-gram hash buckets")
     ap.add_argument("--order", choices=ORDERS, default="pattern_root", help="MORPH chain order")
     ap.add_argument("--eval-every", type=int, default=500)
     ap.add_argument("--name", default="")
@@ -158,7 +160,9 @@ def main() -> int:
         vocab = SlotVocab(
             v["root"], v["pattern"], v["prefix"], v["suffix"], v["memory"], v["chars"]
         )
-        model: torch.nn.Module = SlotLM(vocab, cfg, order=args.order)
+        model: torch.nn.Module = SlotLM(
+            vocab, cfg, order=args.order, letters=args.letters, n_buckets=args.n_buckets
+        )
         train: SlotData | CharData = SlotData(DATA / "train.npz")
         val: SlotData | CharData = SlotData(DATA / "val.npz")
     else:

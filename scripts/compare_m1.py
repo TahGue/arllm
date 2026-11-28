@@ -63,6 +63,8 @@ def load(name: str, vocab: dict[str, int]) -> tuple[torch.nn.Module, dict[str, o
             SlotVocab(v["root"], v["pattern"], v["prefix"], v["suffix"], v["memory"], v["chars"]),
             cfg,
             order=a.get("order", "pattern_root"),
+            letters=a.get("letters", "sound"),
+            n_buckets=a.get("n_buckets", 32768),
         )
     else:
         model = CharLM(vocab["chars"], cfg)

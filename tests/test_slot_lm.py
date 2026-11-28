@@ -129,3 +129,28 @@ def test_stability_options() -> None:
     assert float(per.detach().max()) <= 2 * 5.0 + torch.log(torch.tensor(4.0)).item() + 1e-4
     char = CharLM(30, cfg)
     assert torch.isfinite(char(torch.randint(0, 30, (2, 9)))["nll"])
+
+
+@pytest.mark.parametrize("letters", ["mean", "ngram"])
+def test_letters_on_every_word(letters: str) -> None:
+    """Letter input reaches MORPH/MEMORY words, stays causal, and the loss backprops."""
+    torch.manual_seed(0)
+    vocab = SlotVocab(7, 5, 3, 4, 9, 20)
+    cfg = BackboneConfig(32, 2, 2, max_len=16)
+    model = SlotLM(vocab, cfg, d_speller=16, letters=letters, n_buckets=64)
+    base = SlotLM(vocab, cfg, d_speller=16)
+    b = toy_batch()
+    inp = {k: v[:, :-1] for k, v in b.items()}
+    changed = {k: v.clone() for k, v in inp.items()}
+    changed["sound"][..., 0] = 7  # different first letter of every word
+    non_sound = inp["route"] != 2
+    assert not torch.allclose(model.embed(inp)[non_sound], model.embed(changed)[non_sound])
+    assert torch.allclose(base.embed(inp)[non_sound], base.embed(changed)[non_sound])
+    out = model(b)
+    assert torch.isfinite(out["nll"])
+    out["nll"].backward()
+    model.eval()
+    short = {k: v[:, :-1] for k, v in inp.items()}
+    h1 = model.backbone(model.embed(short))
+    h2 = model.backbone(model.embed(inp))
+    assert torch.allclose(h1, h2[:, : h1.shape[1]], atol=1e-5)
