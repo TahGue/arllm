@@ -21,7 +21,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from arllm.model.backbone import Backbone, BackboneConfig, init_weights
+from arllm.model.backbone import Backbone, BackboneConfig, init_weights, softcap
 from arllm.tokenizer.slots import Route
 
 PARTS = ("root", "pattern", "prefix", "suffix")
@@ -115,7 +115,8 @@ class SlotLM(nn.Module):
         h = self.backbone(self.embed(inp))
         h = h.reshape(-1, h.shape[-1])
         route = tgt["route"]
-        per = F.cross_entropy(self.head_route(h).float(), route, reduction="none")
+        cap = self.cfg.softcap
+        per = F.cross_entropy(softcap(self.head_route(h).float(), cap), route, reduction="none")
         out: dict[str, torch.Tensor] = {"route": per.sum()}
 
         if per_slot:
@@ -137,7 +138,7 @@ class SlotLM(nn.Module):
         ca = cpr + self.c_prefix(a)
 
         def ce(logits: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
-            return F.cross_entropy(logits.float(), y, reduction="none")
+            return F.cross_entropy(softcap(logits.float(), cap), y, reduction="none")
 
         if self.order == "pattern_root":
             add("pattern", m, ce(self.head_pattern(hm), p))
@@ -165,7 +166,7 @@ class SlotLM(nn.Module):
         bos = torch.ones_like(chars[:, :1])  # EOW doubles as begin-of-word
         x = self.sp_emb(torch.cat([bos, chars[:, :-1]], dim=1))
         y, _ = self.sp_gru(x.to(h0.dtype), h0)
-        logits = self.sp_out(y).float()
+        logits = softcap(self.sp_out(y).float(), self.cfg.softcap)
         nll = F.cross_entropy(logits.transpose(1, 2), chars, ignore_index=0, reduction="none")
         return nll.sum(1)
 
@@ -182,7 +183,7 @@ class CharLM(nn.Module):
 
     def forward(self, ids: torch.Tensor, per_slot: bool = False) -> dict[str, torch.Tensor]:
         h = self.backbone(self.emb(ids[:, :-1]))
-        logits = (h @ self.emb.weight.T).float()
+        logits = softcap((h @ self.emb.weight.T).float(), self.cfg.softcap)
         per = F.cross_entropy(logits.transpose(1, 2), ids[:, 1:], reduction="none").reshape(-1)
         out = {"nll": per.sum(), "n_slots": torch.tensor(per.numel(), device=ids.device)}
         if per_slot:

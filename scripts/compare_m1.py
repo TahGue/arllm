@@ -53,7 +53,10 @@ def load(name: str, vocab: dict[str, int]) -> tuple[torch.nn.Module, dict[str, o
     ck = torch.load(RUNS / name / "model.pt", map_location="cuda", weights_only=False)
     a = ck["args"]
     t = a["slot_ctx"] if a["model"] == "slot" else a["char_ctx"]
-    cfg = BackboneConfig(a["d_model"], a["layers"], a["d_model"] // 64, max_len=t)
+    cfg = BackboneConfig(
+        a["d_model"], a["layers"], a["d_model"] // 64, max_len=t,
+        qk_norm=a.get("qk_norm", False), softcap=a.get("softcap", 0.0),
+    )  # fmt: skip
     if a["model"] == "slot":
         v = vocab
         model: torch.nn.Module = SlotLM(

@@ -126,6 +126,9 @@ def main() -> int:
     ap.add_argument("--wd", type=float, default=0.1, help="weight decay of inner matrices")
     ap.add_argument("--table-wd", type=float, default=0.1, help="decay of embeddings/heads")
     ap.add_argument("--dropout", type=float, default=0.0, help="residual dropout")
+    ap.add_argument("--qk-norm", action="store_true", help="RMSNorm on queries and keys")
+    ap.add_argument("--zero-init", action="store_true", help="zero output projections")
+    ap.add_argument("--softcap", type=float, default=0.0, help="logit soft cap (0 = off)")
     ap.add_argument("--order", choices=ORDERS, default="pattern_root", help="MORPH chain order")
     ap.add_argument("--eval-every", type=int, default=500)
     ap.add_argument("--name", default="")
@@ -143,7 +146,14 @@ def main() -> int:
     if args.model == "slot":
         t, bs = args.slot_ctx, args.slot_batch
         cfg = BackboneConfig(
-            args.d_model, args.layers, args.d_model // 64, max_len=t, dropout=args.dropout
+            args.d_model,
+            args.layers,
+            args.d_model // 64,
+            max_len=t,
+            dropout=args.dropout,
+            qk_norm=args.qk_norm,
+            zero_init=args.zero_init,
+            softcap=args.softcap,
         )
         vocab = SlotVocab(
             v["root"], v["pattern"], v["prefix"], v["suffix"], v["memory"], v["chars"]
@@ -154,7 +164,14 @@ def main() -> int:
     else:
         t, bs = args.char_ctx, args.char_batch
         cfg = BackboneConfig(
-            args.d_model, args.layers, args.d_model // 64, max_len=t, dropout=args.dropout
+            args.d_model,
+            args.layers,
+            args.d_model // 64,
+            max_len=t,
+            dropout=args.dropout,
+            qk_norm=args.qk_norm,
+            zero_init=args.zero_init,
+            softcap=args.softcap,
         )
         model = CharLM(v["chars"], cfg)
         train, val = CharData(DATA / "train.npz"), CharData(DATA / "val.npz")

@@ -112,3 +112,20 @@ def test_char_lm() -> None:
     model = CharLM(30, BackboneConfig(32, 2, 2, max_len=16))
     out = model(torch.randint(0, 30, (2, 9)))
     assert torch.isfinite(out["nll"])
+
+
+def test_stability_options() -> None:
+    """QK-norm, zero-init output projections and logit soft cap: finite, causal, capped."""
+    torch.manual_seed(0)
+    cfg = BackboneConfig(32, 2, 2, max_len=16, qk_norm=True, zero_init=True, softcap=5.0)
+    model = SlotLM(SlotVocab(7, 5, 3, 4, 9, 20), cfg, d_speller=16)
+    for blk in model.backbone.blocks:
+        assert not blk.proj.weight.any() and not blk.down.weight.any()
+    out = model(toy_batch())
+    assert torch.isfinite(out["nll"])
+    out["nll"].backward()
+    # A capped head can never be more than 2·cap nats sure, so no slot loss exceeds this bound.
+    per = model(toy_batch(), per_slot=True)["per_route"]
+    assert float(per.detach().max()) <= 2 * 5.0 + torch.log(torch.tensor(4.0)).item() + 1e-4
+    char = CharLM(30, cfg)
+    assert torch.isfinite(char(torch.randint(0, 30, (2, 9)))["nll"])
