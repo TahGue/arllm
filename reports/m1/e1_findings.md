@@ -197,6 +197,35 @@ keep shrinking?), (2) the held-out root–pattern pair split, where only MORPH o
 can produce the word, and (3) a letter-level decoder for every word (HAT), since the
 speller already takes 7–13% of the mass with a small GRU.
 
+## E5: a transformer letter decoder in place of the GRU speller (round 6)
+
+`--speller tf`: a HAT-style local decoder. The slot state, projected to d=256, is the
+prefix; 3 causal transformer layers then spell the word letter by letter (2M parameters,
+the GRU had 0.6M). Trained on the sum over derivations (`--marginal`), wd 0.8.
+
+| Run | Val BPC (s0 / s1) | Time per run |
+|---|---|---|
+| marginal, GRU speller | 1.250 / 1.257 | 12 min |
+| **marginal, transformer speller** | **1.227 / 1.237** | 21 min |
+| char, same backbone, wd 0.8 | 1.194 | 38 min |
+
+**Another −0.022 BPC on both seeds; the gap to the char model is now 0.038** (from 0.088
+before E4). Where the probability goes now (s0):
+
+| Words | Canonical | Via memory id | Via speller |
+|---|---|---|---|
+| MORPH in memory | 0.09 | 0.87 | 0.04 |
+| MORPH not in memory | 0.65 | — | **0.35** (GRU: 0.13) |
+| MEMORY | 0.87 | — | 0.13 (GRU: 0.07) |
+
+With a better speller the model spells a third of the rare rooted words instead of
+building them from root and pattern. The trend across E3–E5 is consistent: every gain came
+from letting the model fall back on whole words (memory) or letters (speller), and the
+root–pattern route keeps losing share. What it still carries, about two thirds of rare
+rooted words, is where it beats a letter decoder, and is the place to measure morphology's
+value directly (held-out root–pattern pairs). The slot model still trains about 2× faster
+than the char model with this speller.
+
 ## What this changes
 
 1. Drop chain order as a lever; keep `pattern_root` as the default (no difference).
