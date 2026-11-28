@@ -120,6 +120,31 @@ attention/MLP output projections + logit soft cap 15 on every head (modded-nanog
 
 Current best recipe: slot 1.280 (pack) / 1.282, char 1.194, both at wd 0.8 and lr 1.5e-3.
 
+## E3: the letters of every word as input (round 4)
+
+`--letters`: `sound` (M1, only SOUND words show their letters), `mean` (every input word
+adds the mean of its letter embeddings), `ngram` (every input word adds the mean of hashed
+letter 1–4-gram embeddings, 32k buckets, BLT / over-encoding style). wd 0.8, lr 1.5e-3.
+
+| Letters | Val BPC (s0 / s1) | pattern | root | memory |
+|---|---|---|---|---|
+| sound (reference) | 1.282 / 1.286 | 0.378 / 0.377 | 0.279 / 0.281 | 0.268 / 0.272 |
+| mean | 1.285 | 0.378 | 0.281 | 0.270 |
+| ngram | 1.283 / 1.285 | 0.377 / 0.377 | 0.280 / 0.280 | 0.272 / 0.272 |
+
+**No effect on any component.** Showing the backbone the letters of every input word,
+even with 16.8M parameters of n-gram tables, changes nothing beyond seed noise. The input
+parts already identify each word exactly (root + pattern + affixes, or a memory id), so the
+letters add no information about the context. And if the tables generalized badly *as
+inputs*, shared letter n-grams should have helped rare words; they did not.
+
+So the slot deficit is on the **output side**: choosing among large softmax tables (memory
+30k, root 3.8k, pattern 2.6k, suffix 2.7k) versus the char model's sequence of small,
+shared letter choices. Candidates that act there: score a word by summing over its
+derivations (MORPH and MEMORY can both produce a frequent word; slot BPC currently charges
+only the canonical one), output heads that share structure (radical-factored roots, a
+letter-level decoder for every word, as in HAT), and fewer, better-regularized output rows.
+
 ## What this changes
 
 1. Drop chain order as a lever; keep `pattern_root` as the default (no difference).

@@ -1,0 +1,203 @@
+{
+ "name": "e3_mean_s0",
+ "args": {
+  "model": "slot",
+  "steps": 5000,
+  "lr": 0.0015,
+  "d_model": 512,
+  "layers": 8,
+  "slot_ctx": 256,
+  "char_ctx": 1536,
+  "slot_batch": 64,
+  "char_batch": 78,
+  "accum": 1,
+  "wd": 0.8,
+  "table_wd": 0.1,
+  "dropout": 0.0,
+  "qk_norm": false,
+  "zero_init": false,
+  "softcap": 0.0,
+  "letters": "mean",
+  "n_buckets": 32768,
+  "order": "pattern_root",
+  "eval_every": 500,
+  "name": "e3_mean_s0",
+  "seed": 0
+ },
+ "params": 69746432,
+ "backbone_params": 25170432,
+ "train_tokens": 20144222,
+ "chars_per_step": 119911.07903297084,
+ "data": {
+  "vocab": {
+   "root": 3835,
+   "pattern": 2594,
+   "prefix": 123,
+   "suffix": 2722,
+   "memory": 30000,
+   "chars": 462
+  },
+  "train": {
+   "docs": 300,
+   "tokens": 20143922,
+   "chars": 147429164,
+   "routes_%": {
+    "MORPH": 55.06,
+    "MEMORY": 44.23,
+    "SOUND": 0.71
+   }
+  },
+  "val": {
+   "docs": 23,
+   "tokens": 233911,
+   "chars": 1525593,
+   "routes_%": {
+    "MORPH": 49.07,
+    "MEMORY": 48.76,
+    "SOUND": 2.17
+   }
+  }
+ },
+ "log": [
+  {
+   "bpc_route": 0.1233724426737438,
+   "bpc_pattern": 0.4259258752801015,
+   "bpc_root": 0.3805960449408526,
+   "bpc_prefix": 0.08158930677910789,
+   "bpc_suffix": 0.14429946117244313,
+   "bpc_memory": 0.32534816638078357,
+   "bpc_sound": 0.09075341590592063,
+   "bpc_nll": 1.5718847233237285,
+   "scored_chars": 1523998,
+   "scored_fraction": 0.9989545049039947,
+   "step": 500,
+   "seconds": 42.31418323516846
+  },
+  {
+   "bpc_route": 0.1202852310652206,
+   "bpc_pattern": 0.4112699882179045,
+   "bpc_root": 0.33683756369765766,
+   "bpc_prefix": 0.0765003903378616,
+   "bpc_suffix": 0.12624937526627372,
+   "bpc_memory": 0.30031002794652006,
+   "bpc_sound": 0.0831508589432737,
+   "bpc_nll": 1.454603429039573,
+   "scored_chars": 1523998,
+   "scored_fraction": 0.9989545049039947,
+   "step": 1000,
+   "seconds": 85.34635043144226
+  },
+  {
+   "bpc_route": 0.12011060505830937,
+   "bpc_pattern": 0.40779970791942227,
+   "bpc_root": 0.3216409098059689,
+   "bpc_prefix": 0.07418771960608646,
+   "bpc_suffix": 0.1200420657309376,
+   "bpc_memory": 0.2933651505631035,
+   "bpc_sound": 0.08131664474743146,
+   "bpc_nll": 1.4184628047457324,
+   "scored_chars": 1523998,
+   "scored_fraction": 0.9989545049039947,
+   "step": 1500,
+   "seconds": 130.29679012298584
+  },
+  {
+   "bpc_route": 0.1179984729546368,
+   "bpc_pattern": 0.4036193049248875,
+   "bpc_root": 0.3138591360762709,
+   "bpc_prefix": 0.07295039185753177,
+   "bpc_suffix": 0.11797753210291524,
+   "bpc_memory": 0.2975383103791713,
+   "bpc_sound": 0.07958575842356203,
+   "bpc_nll": 1.4035289053575573,
+   "scored_chars": 1523998,
+   "scored_fraction": 0.9989545049039947,
+   "step": 2000,
+   "seconds": 174.94107055664062
+  },
+  {
+   "bpc_route": 0.11745911593333415,
+   "bpc_pattern": 0.3988474934040088,
+   "bpc_root": 0.30836787771153895,
+   "bpc_prefix": 0.07179483714403945,
+   "bpc_suffix": 0.11554025709215184,
+   "bpc_memory": 0.28621247392385213,
+   "bpc_sound": 0.07755991968607238,
+   "bpc_nll": 1.375781975797795,
+   "scored_chars": 1523998,
+   "scored_fraction": 0.9989545049039947,
+   "step": 2500,
+   "seconds": 219.478577375412
+  },
+  {
+   "bpc_route": 0.11738787069870353,
+   "bpc_pattern": 0.3964362526970616,
+   "bpc_root": 0.3059674301263024,
+   "bpc_prefix": 0.07139366085458693,
+   "bpc_suffix": 0.11344047652602916,
+   "bpc_memory": 0.28793589186467433,
+   "bpc_sound": 0.0783659150266121,
+   "bpc_nll": 1.3709274875779163,
+   "scored_chars": 1523998,
+   "scored_fraction": 0.9989545049039947,
+   "step": 3000,
+   "seconds": 264.0301299095154
+  },
+  {
+   "bpc_route": 0.11615040370270065,
+   "bpc_pattern": 0.3946546979643751,
+   "bpc_root": 0.3022499841050213,
+   "bpc_prefix": 0.07092640061517279,
+   "bpc_suffix": 0.11451528505327627,
+   "bpc_memory": 0.28596701846016803,
+   "bpc_sound": 0.07791091883647175,
+   "bpc_nll": 1.3623746962208048,
+   "scored_chars": 1523998,
+   "scored_fraction": 0.9989545049039947,
+   "step": 3500,
+   "seconds": 308.503098487854
+  },
+  {
+   "bpc_route": 0.11625790481275124,
+   "bpc_pattern": 0.3956412946776669,
+   "bpc_root": 0.3009877717396729,
+   "bpc_prefix": 0.07180841856589737,
+   "bpc_suffix": 0.1120894373467925,
+   "bpc_memory": 0.2906900931430627,
+   "bpc_sound": 0.07607766335353242,
+   "bpc_nll": 1.3635525729358118,
+   "scored_chars": 1523998,
+   "scored_fraction": 0.9989545049039947,
+   "step": 4000,
+   "seconds": 353.0564658641815
+  },
+  {
+   "bpc_route": 0.11299149294753315,
+   "bpc_pattern": 0.38561479522852316,
+   "bpc_root": 0.289847556177328,
+   "bpc_prefix": 0.06856949368472058,
+   "bpc_suffix": 0.10772337024057348,
+   "bpc_memory": 0.2781799628031987,
+   "bpc_sound": 0.07453153552014515,
+   "bpc_nll": 1.3174582073134264,
+   "scored_chars": 1523998,
+   "scored_fraction": 0.9989545049039947,
+   "step": 4500,
+   "seconds": 397.73660135269165
+  },
+  {
+   "bpc_route": 0.11259343707205872,
+   "bpc_pattern": 0.377670835778045,
+   "bpc_root": 0.2811055047731853,
+   "bpc_prefix": 0.06661435735876325,
+   "bpc_suffix": 0.10427843806221666,
+   "bpc_memory": 0.2701283772088617,
+   "bpc_sound": 0.07241033668505799,
+   "bpc_nll": 1.2848012735984564,
+   "scored_chars": 1523998,
+   "scored_fraction": 0.9989545049039947,
+   "step": 5000,
+   "seconds": 442.24220633506775
+  }
+ ]
+}
