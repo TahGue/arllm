@@ -78,12 +78,21 @@ letters of MORPH/MEMORY words, both point the same way.
 | table wd 0, wd 0.4 (s0) | 1.290 |
 | table wd 0, wd 0.8 (s0) | **1.282** |
 | table wd 0, wd 1.6 (s0) | 1.293 |
-| table wd 0.1, wd 0.8 (s0) | **1.282** |
+| table wd 0.1, wd 0.8 (s0 / s1) | **1.282 / 1.286** |
 | table wd 0.8, wd 0.8 (s0) | 1.300 |
+| table wd 0.1, wd 0.8, residual dropout 0.1 (s0) | 1.288 |
+| table wd 0.1, wd 0.8, residual dropout 0.2 (s0) | 1.289 |
 
 Small table decay (0 or 0.1) makes no difference; large table decay (0.8) cancels the gain.
-Stronger decay on the inner matrices helps a little (−0.016 at 0.8, two configurations,
-one seed each); it needs a second seed before it becomes the default.
+**Inner-matrix decay 0.8 is confirmed on two seeds:** −0.017 (s0) and −0.013 (s1) against
+the baseline of the same seed, mean −0.015 BPC, about ten times the seed spread (0.001). It
+is the new default for slot runs (`--wd 0.8`, table wd stays 0.1).
+
+**Residual dropout does not help at 4 epochs.** With wd 0.8 it raises train BPC
+(0.835 → 0.866 → 0.890 at dropout 0 / 0.1 / 0.2) and val BPC by 0.006–0.007. Gao et al.'s
+gain came at 120 epochs; at 4 epochs dropout only slows fitting. Revisit it if runs grow to
+many more epochs (report T1.4). The same recipe still has to be applied to the char
+baseline before the slot-vs-char gap is re-measured.
 
 ## What this changes
 
