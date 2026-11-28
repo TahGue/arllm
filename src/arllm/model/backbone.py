@@ -49,11 +49,13 @@ class Block(nn.Module):
         b, t, d = x.shape
         q, k, v = self.qkv(self.norm1(x)).view(b, t, 3, self.n_heads, -1).transpose(1, 3).unbind(2)
         q, k = apply_rope(q, cos, sin), apply_rope(k, cos, sin)
+        # Dropout on the attention and MLP outputs (residual dropout); none on attention
+        # weights, which stopped val loss rising but gave no gain in Gao et al. 2025.
         p = self.dropout if self.training else 0.0
-        a = F.scaled_dot_product_attention(q, k, v, is_causal=True, dropout_p=p)
-        x = x + self.proj(a.transpose(1, 2).reshape(b, t, d))
+        a = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+        x = x + F.dropout(self.proj(a.transpose(1, 2).reshape(b, t, d)), p)
         gate, val = self.up(self.norm2(x)).chunk(2, dim=-1)
-        out: torch.Tensor = x + self.down(F.silu(gate) * val)
+        out: torch.Tensor = x + F.dropout(self.down(F.silu(gate) * val), p)
         return out
 
 

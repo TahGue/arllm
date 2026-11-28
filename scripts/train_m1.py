@@ -121,6 +121,9 @@ def main() -> int:
     ap.add_argument("--slot-batch", type=int, default=64)
     ap.add_argument("--char-batch", type=int, default=78)
     ap.add_argument("--accum", type=int, default=1, help="micro-batches per step")
+    ap.add_argument("--wd", type=float, default=0.1, help="weight decay of inner matrices")
+    ap.add_argument("--table-wd", type=float, default=0.1, help="decay of embeddings/heads")
+    ap.add_argument("--dropout", type=float, default=0.0, help="residual dropout")
     ap.add_argument("--eval-every", type=int, default=500)
     ap.add_argument("--name", default="")
     ap.add_argument("--seed", type=int, default=0)
@@ -136,7 +139,9 @@ def main() -> int:
 
     if args.model == "slot":
         t, bs = args.slot_ctx, args.slot_batch
-        cfg = BackboneConfig(args.d_model, args.layers, args.d_model // 64, max_len=t)
+        cfg = BackboneConfig(
+            args.d_model, args.layers, args.d_model // 64, max_len=t, dropout=args.dropout
+        )
         vocab = SlotVocab(
             v["root"], v["pattern"], v["prefix"], v["suffix"], v["memory"], v["chars"]
         )
@@ -145,19 +150,37 @@ def main() -> int:
         val: SlotData | CharData = SlotData(DATA / "val.npz")
     else:
         t, bs = args.char_ctx, args.char_batch
-        cfg = BackboneConfig(args.d_model, args.layers, args.d_model // 64, max_len=t)
+        cfg = BackboneConfig(
+            args.d_model, args.layers, args.d_model // 64, max_len=t, dropout=args.dropout
+        )
         model = CharLM(v["chars"], cfg)
         train, val = CharData(DATA / "train.npz"), CharData(DATA / "val.npz")
     model.to(dev)
     backbone_params = n_params(model.backbone)  # type: ignore[arg-type]
     print(f"{name}: {n_params(model) / 1e6:.1f}M params ({backbone_params / 1e6:.1f}M backbone)")
 
-    decay = [p for p in model.parameters() if p.dim() >= 2]
-    no_decay = [p for p in model.parameters() if p.dim() < 2]
+    # Three groups: inner matrices (--wd), lookup tables and output heads (--table-wd),
+    # and vectors (no decay). Rows of a table only get gradient when their id occurs, so
+    # decay shrinks rare roots and memory ids most.
+    table_ids = set()
+    for mname, m in model.named_modules():
+        leaf = mname.rsplit(".", 1)[-1]
+        if isinstance(m, torch.nn.Embedding) or (
+            isinstance(m, torch.nn.Linear) and leaf.startswith(("head_", "sp_out"))
+        ):
+            table_ids.add(id(m.weight))
+    params = list(model.parameters())
+    tables = [p for p in params if id(p) in table_ids]
+    matrices = [p for p in params if p.dim() >= 2 and id(p) not in table_ids]
+    vectors = [p for p in params if p.dim() < 2]
     opt = torch.optim.AdamW(
-        [{"params": decay, "weight_decay": 0.1}, {"params": no_decay, "weight_decay": 0.0}],
+        [{"params": matrices, "weight_decay": args.wd},
+         {"params": tables, "weight_decay": args.table_wd},
+         {"params": vectors, "weight_decay": 0.0}],
         lr=args.lr, betas=(0.9, 0.95), fused=True,
     )  # fmt: skip
+    sizes = [sum(p.numel() for p in g) / 1e6 for g in (matrices, tables, vectors)]
+    print("params (M): matrices {:.1f}, tables/heads {:.1f}, vectors {:.2f}".format(*sizes))
     warm, cool = 200, int(0.2 * args.steps)  # warmup-stable-decay schedule
 
     def lr_at(step: int) -> float:
