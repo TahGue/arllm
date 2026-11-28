@@ -147,6 +147,9 @@ Serialized as packed arrays (Arrow/Parquet or numpy memmap) for training.
 
 ### 3.4 Model architecture
 
+> Experimental extensions (root encoder, pattern operator, latent analysis, copy route,
+> Khalil layer, …) are designed in `docs/design/slot-network.md`.
+
 - Decoder-only transformer, pre-norm (RMSNorm), SwiGLU MLP, rotary position embeddings, no biases.
 - **Input layer:** `x = E_root[r] + E_pat[p] + E_pre[a] + E_suf[s] + E_mem[m] + Pool(E_sound[u…]) + W·f_artic(root consonants) + E_route[route]`. Missing parts contribute 0. Learned per-part scale gates.
 - **Output layer:** in-slot decoder (2 small layers or chained MLP heads) emitting route → pattern → root → prefix → suffix, or route → sound units… → `<eow>`.
