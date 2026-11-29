@@ -150,7 +150,7 @@ def main() -> int:
     ap.add_argument("--letters", choices=LETTERS, default="sound", help="letter input")
     ap.add_argument("--n-buckets", type=int, default=32768, help="n-gram hash buckets")
     ap.add_argument("--speller", choices=["gru", "tf"], default="gru", help="letter decoder")
-    ap.add_argument("--root-head", choices=ROOT_HEADS, default="id", help="root as id or radicals")
+    ap.add_argument("--root-head", choices=ROOT_HEADS, default="id", help="root head")
     ap.add_argument("--sp-layers", type=int, default=3, help="layers of the tf speller")
     ap.add_argument("--d-speller", type=int, default=256)
     ap.add_argument("--marginal", action="store_true", help="train on sum over derivations")
@@ -195,7 +195,7 @@ def main() -> int:
             sp_layers=args.sp_layers,
             d_speller=args.d_speller,
             root_head=args.root_head,
-            root_radicals=radicals(Path(args.data)) if args.root_head == "radicals" else None,
+            root_radicals=radicals(Path(args.data)) if args.root_head != "id" else None,
         )
         train: SlotData | CharData = SlotData(Path(args.data) / "train.npz")
         val: SlotData | CharData = SlotData(Path(args.data) / "val.npz")

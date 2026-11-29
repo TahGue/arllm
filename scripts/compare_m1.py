@@ -71,7 +71,7 @@ def load(name: str, vocab: dict[str, int]) -> tuple[torch.nn.Module, dict[str, o
             d_speller=a.get("d_speller", 256),
             root_head=a.get("root_head", "id"),
             root_radicals=radicals(Path(a.get("data", str(DATA))))
-            if a.get("root_head") == "radicals"
+            if a.get("root_head", "id") != "id"
             else None,
         )
     else:

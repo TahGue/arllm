@@ -16,6 +16,9 @@ One backbone position per word. The next word is predicted by an in-slot chain:
     root head's input state, then <end>), like the letters of a word, so a root in a new
     context shares what is learned about its letters. Mass on radical strings that are not
     roots is wasted, so the root NLL stays an upper bound.
+    With root_head="both" the root is a learned per-word mix of the id head and the radical
+    head, p = σ(g)·p_id + (1−σ(g))·p_rad: the id head for roots seen with this pattern, the
+    radicals for new pairs.
     route → memory id                             (MEMORY)
     route → characters … <eow>                    (SOUND, small GRU speller)
     route = EOD                                   (end of document)
@@ -60,7 +63,7 @@ class SlotVocab:
     chars: int  # sound units (PAD, EOW, 256 bytes, then characters)
 
 
-ROOT_HEADS = ("id", "radicals")
+ROOT_HEADS = ("id", "radicals", "both")
 MAX_RADICALS = 5  # longest root (4) + <end>
 
 
@@ -148,7 +151,9 @@ class SlotLM(nn.Module):
                 BackboneConfig(d_speller, sp_layers, max(1, d_speller // 64), max_len=MAX_LETTERS)
             )
         self.sp_out = nn.Linear(d_speller, vocab.chars, bias=False)
-        if root_head == "radicals":
+        if root_head == "both":
+            self.head_mix = nn.Linear(d, 1, bias=False)
+        if root_head in ("radicals", "both"):
             assert root_radicals is not None
             self.register_buffer("root_rad", root_radicals.clone())
             n_rad = int(root_radicals.max()) + 1
@@ -245,8 +250,16 @@ class SlotLM(nn.Module):
         if self.order == "pattern_root":
             add("pattern", m, ce(self.head_pattern(hm), p))
             hc = self.norm_second(hm + cp)
-            root_nll = self.radical_nll(hc, r) if self.root_head == "radicals" else None
-            add("root", m, root_nll if root_nll is not None else ce(self.head_root(hc), r))
+            if self.root_head == "radicals":
+                add("root", m, self.radical_nll(hc, r))
+            elif self.root_head == "both":
+                g = self.head_mix(hc).float().squeeze(-1)
+                lp_id = -ce(self.head_root(hc), r)
+                lp_rad = -self.radical_nll(hc, r)
+                mixed = torch.logaddexp(F.logsigmoid(g) + lp_id, F.logsigmoid(-g) + lp_rad)
+                add("root", m, -mixed)
+            else:
+                add("root", m, ce(self.head_root(hc), r))
         elif self.order == "root_pattern":
             add("root", m, ce(self.head_root(hm), r))
             add("pattern", m, ce(self.head_pattern(self.norm_second(hm + cr)), p))

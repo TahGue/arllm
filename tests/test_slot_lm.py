@@ -298,3 +298,31 @@ def test_radical_root_head() -> None:
     h = torch.randn(1, 32)
     total = sum(torch.exp(-model.radical_nll(h, torch.tensor([i]))) for i in range(7))
     assert float(total.detach()) <= 1.0 + 1e-5
+
+
+def test_both_root_heads() -> None:
+    """root_head="both": the root loss is a mix of the id and radical heads, between them."""
+    torch.manual_seed(0)
+    table = root_radical_table(["كتب", "قول", "دحرج", "كتم", "علم", "عمل", "بحث"])
+    model = SlotLM(
+        SlotVocab(7, 5, 3, 4, 9, 20),
+        BackboneConfig(32, 2, 2, max_len=16),
+        d_speller=16,
+        root_head="both",
+        root_radicals=table,
+    )
+    out = model(toy_batch(), per_slot=True)
+    assert torch.isfinite(out["nll"])
+    assert torch.allclose(out["per_slot"].sum(), out["nll"], atol=1e-4)
+    out["nll"].backward()
+    for head in (model.head_rad, model.head_root, model.head_mix):
+        assert head.weight.grad is not None and head.weight.grad.any()
+    # Mixed root mass over all roots is <= 1 (radical mass on non-roots is wasted).
+    h = torch.randn(3, 32)
+    r = torch.arange(7)
+    with torch.no_grad():
+        g = model.head_mix(h).squeeze(-1)[:, None]
+        p_id = torch.softmax(model.head_root(h).float(), -1)
+        p_rad = torch.stack([torch.exp(-model.radical_nll(h, r[i].expand(3))) for i in r], 1)
+        tot = (torch.sigmoid(g) * p_id + torch.sigmoid(-g) * p_rad).sum(-1)
+    assert (tot <= 1.0 + 1e-5).all()
