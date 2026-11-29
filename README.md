@@ -118,6 +118,7 @@ What we have learned so far:
   | E13 | E12, with the mix weight fitted on set-aside pairs | 2.22 (2.20) | 1.36 (1.29) |
   | E14 | E12 over 3 seeds (E6 over 3 seeds: 2.26 (2.20)) | 2.21 (2.18) | 1.33 (1.28) |
   | E15 | id and letter scores added per root, normalized | 2.29 (2.24) | 1.35 (1.30) |
+  | E17 | root first, then the pattern spelled letter by letter | **2.09** (2.19) | 1.32 (1.29) |
   | — | char model | **2.04** | **1.25** |
 
   The root head given the pattern has memorized which roots go with each pattern, so a new
@@ -140,8 +141,12 @@ What we have learned so far:
 - **Where the gap really is (E16):** splitting the cost by character role shows the slot
   model's root already costs the same as (E6) or less than (E12) the char model's root letters
   on unseen pairs. The char model wins on the pattern (0.47 vs 0.67 BPC), the suffix (0.21 vs
-  0.27) and the word boundary, and the pattern gap is the same on seen pairs. Next: a better
-  pattern head (root first, then the pattern's letters and marks written one at a time).
+  0.27) and the word boundary, and the pattern gap is the same on seen pairs.
+- **Root first, pattern spelled (E17):** picking the root first and then writing the pattern
+  letter by letter brings the GRU model to 2.09 on unseen pairs (E6: 2.25, char: 2.04), 80% of
+  the gap closed, at no cost elsewhere (one seed). The id pattern head had memorized which
+  patterns each root takes. With the transformer letter decoder the gain is lost: marginal
+  training moves the mass to spelling the whole word. Next: seeds, and fix that for tf.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).

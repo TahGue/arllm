@@ -612,3 +612,56 @@ table.
 Next: work on the pattern head, e.g. predict the root first and then write the pattern's
 letters and marks with a small decoder conditioned on the root, or factor the pattern into
 its skeleton and its marks.
+
+## E17: root first, then the pattern spelled
+
+`--order root_pattern --pattern-head spell`: the root is picked first (id head, from the
+context), then a small GRU writes the pattern one character at a time (letters, marks, and
+digits for the root slots, then `<end>`), started from the context + root state. Same split,
+seed 0, 5000 steps ([e17_heldout.md](e17_heldout.md), [e17_roles.md](e17_roles.md)):
+
+| Model | held-out pairs | other rare MORPH | all val |
+|---|---|---|---|
+| slot GRU (E6) | 2.253 | 1.819 | 1.327 |
+| slot GRU, split root head (E12) | 2.210 | 1.815 | 1.331 |
+| slot GRU, root first (E7) | 2.223 | 1.820 | 1.326 |
+| slot GRU, root first + spelled pattern | **2.088** | 1.824 | **1.321** |
+| slot tf + marginal (E6) | 2.203 | 1.822 | 1.288 |
+| slot tf + marginal, split root head (E12) | 2.177 | 1.812 | 1.284 |
+| slot tf + marginal, root first | 2.192 | 1.817 | 1.286 |
+| slot tf + marginal, root first + spelled pattern | 2.190 | 1.816 | 1.285 |
+| char (E6) | 2.044 | 1.660 | 1.248 |
+
+By role (GRU, canonical derivation, bits per character):
+
+| Held-out pairs | prefix | root | pattern | suffix | route | total |
+|---|---|---|---|---|---|---|
+| char (root letters; pattern letters + marks) | 0.138 | 1.165 | 0.468 | 0.209 | 0.062 | 2.042 |
+| slot GRU, root first (E7) | 0.123 | 1.011 | 0.792 | 0.273 | 0.080 | 2.279 |
+| slot GRU, root first + spelled pattern | 0.123 | 1.013 | **0.643** | 0.273 | 0.079 | 2.131 |
+
+| Other rare MORPH | prefix | root | pattern | suffix | route | total |
+|---|---|---|---|---|---|---|
+| char | 0.171 | 0.853 | 0.405 | 0.191 | 0.040 | 1.660 |
+| slot GRU, root first (E7) | 0.153 | 0.916 | 0.411 | 0.280 | 0.081 | 1.842 |
+| slot GRU, root first + spelled pattern | 0.153 | 0.919 | 0.413 | 0.281 | 0.081 | 1.848 |
+
+- **GRU: the biggest gain on held-out pairs so far, −0.165 vs E6** (−0.135 vs root first
+  alone), closing 80% of the gap to the char model (0.209 → 0.044), at no cost on other words
+  and the best GRU all-val score (1.321). One seed.
+- With the root first, the pattern given the root costs the same as the char model's pattern
+  characters on seen pairs (0.41 vs 0.405). On new pairs the id pattern head has memorized
+  which patterns each root takes (0.792); spelling the pattern cuts that to 0.643. The same
+  memorization the root head showed in E6, now on the other side, and here letter-level
+  sharing works.
+- With the root first, the root costs less than the char model's root letters on held-out
+  pairs (1.01 vs 1.17), but more on other rare words (0.92 vs 0.85).
+- **tf + marginal: no gain**, the same failure as E10. The spelled pattern starts slower, the
+  marginal training moves the mass to the letter decoder (spelled share 0.36 → 0.70), and the
+  canonical route starves (canonical alone 2.91 → 4.04 BPC on held-out pairs).
+- What remains of the gap on held-out pairs (GRU): pattern +0.18, suffix +0.06, route +0.02,
+  against a root that is 0.15 cheaper.
+
+Next: seeds for the GRU result; keep the canonical route from starving under marginal training
+(train it on its own loss too, as E12 did for the root heads), so tf can use the spelled
+pattern.
