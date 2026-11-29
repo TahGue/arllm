@@ -480,3 +480,37 @@ Mean weight on the id head and mean −log₂ p of the true root under each head
 
 Next: fit the gate on set-aside dev pairs (as in E9), so it sees what a new pair looks like,
 and repeat the best runs over more seeds.
+
+## E13: the split mix, with the gate fitted on dev pairs
+
+E12's mix, trained on the E9 split: words from the 1,863 dev pairs stay in the train text but
+train only the gate, never the id or radical head, so to both heads they look like new
+pairs. Same held-out pairs, seed 0, 5000 steps ([e13_heldout.md](e13_heldout.md)):
+
+| Model | held-out pairs | dev pairs | other rare MORPH | all val |
+|---|---|---|---|---|
+| slot GRU (E6) | 2.253 | 1.417 | 1.843 | 1.327 |
+| slot GRU, split (E12) | 2.210 | 1.420 | 1.838 | 1.331 |
+| slot GRU, split + dev gate | 2.220 | 2.034 | 1.833 | 1.359 |
+| slot tf + marginal (E6) | 2.203 | 1.375 | 1.843 | 1.288 |
+| slot tf + marginal, split (E12) | 2.177 | 1.368 | 1.834 | 1.284 |
+| slot tf + marginal, split + dev gate | 2.196 | 1.444 | 1.831 | 1.289 |
+| char (E6) | 2.044 | 1.319 | 1.680 | 1.248 |
+
+| Model | Words | weight on id | id head | radical head |
+|---|---|---|---|---|
+| GRU, split + dev gate | held-out pairs | 0.79 | 11.4 bits | 10.5 bits |
+| GRU, split + dev gate | dev pairs | 0.76 | 11.7 bits | 11.2 bits |
+| GRU, split + dev gate | other | 0.77 | 3.4 bits | 3.8 bits |
+| tf, split + dev gate | all three groups | 0.94 | 11.0 / 11.3 / 7.8 bits | 10.8 / 11.0 / 9.4 bits |
+
+**No gain, and the dev-pair words themselves get worse** (they no longer train the heads).
+The gate moves a little toward the radicals overall (GRU 0.85 → 0.77 on the id head) but is
+still the same for every group. That is structural: the gate is computed before the root
+is chosen, from the context and the pattern, and whether a pair is new depends on the root.
+A per-word gate cannot know it is facing a new pair, however it is trained. Getting more
+out of the radical head needs a per-root combination (for example, multiplying the two
+heads' probabilities and renormalizing over the root vocabulary), not a better gate.
+
+The gate line (E8, E9, E11–E13) is closed. E12 stays the best root head; it still needs
+more seeds to show its gain is real.
