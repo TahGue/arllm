@@ -23,6 +23,11 @@ One backbone position per word. The next word is predicted by an in-slot chain:
     is trained on its own loss and the gate on the mix with both heads' log-probs detached.
     Words flagged ``devpair`` train only the gate (neither head learns them), so the gate
     sees what a new pair looks like to both heads.
+    With root_head="product" the two are combined per root, not per word: the root logit is
+    the id logit plus letter scores (each radical at its position, and each adjacent pair of
+    radicals), normalized over the root vocabulary, so the NLL is exact. The letter scores
+    are also trained alone (softmax over roots of the letter scores only), so they stand on
+    their own for roots the id head has not seen with this pattern.
     route → memory id                             (MEMORY)
     route → characters … <eow>                    (SOUND, small GRU speller)
     route = EOD                                   (end of document)
@@ -67,7 +72,7 @@ class SlotVocab:
     chars: int  # sound units (PAD, EOW, 256 bytes, then characters)
 
 
-ROOT_HEADS = ("id", "radicals", "both", "split")
+ROOT_HEADS = ("id", "radicals", "both", "split", "product")
 MAX_RADICALS = 5  # longest root (4) + <end>
 
 
@@ -80,6 +85,27 @@ def root_radical_table(roots: list[str]) -> torch.Tensor:
         ids = [*(ix[c] for c in r[: MAX_RADICALS - 1]), 1]
         out[i, : len(ids)] = torch.tensor(ids)
     return out
+
+
+def letter_features(rad: torch.Tensor, n_rad: int) -> tuple[torch.Tensor, torch.Tensor]:
+    """Indicator matrices root → (position, radical) and root → (position, radical pair).
+
+    rad is the root_radical_table (R×MAX_RADICALS, PAD = 0). Returns A_pos
+    (MAX_RADICALS·n_rad × R) and A_pair ((MAX_RADICALS−1)·n_rad² × R), so h @ A gives a
+    score for every root that is shared across all roots with the same letters.
+    """
+    n_root, k = rad.shape
+    cols = torch.arange(n_root)
+    a_pos = torch.zeros(k * n_rad, n_root)
+    for i in range(k):
+        ok = rad[:, i] > 0
+        a_pos[i * n_rad + rad[ok, i], cols[ok]] = 1.0
+    a_pair = torch.zeros((k - 1) * n_rad * n_rad, n_root)
+    for i in range(k - 1):
+        ok = rad[:, i + 1] > 0
+        idx = i * n_rad * n_rad + rad[ok, i] * n_rad + rad[ok, i + 1]
+        a_pair[idx, cols[ok]] = 1.0
+    return a_pos, a_pair
 
 
 def _emb(table: nn.Embedding, idx: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
@@ -157,6 +183,14 @@ class SlotLM(nn.Module):
         self.sp_out = nn.Linear(d_speller, vocab.chars, bias=False)
         if root_head in ("both", "split"):
             self.head_mix = nn.Linear(d, 1, bias=False)
+        if root_head == "product":
+            assert root_radicals is not None
+            n_rad = int(root_radicals.max()) + 1
+            a_pos, a_pair = letter_features(root_radicals, n_rad)
+            self.register_buffer("a_pos", a_pos, persistent=False)
+            self.register_buffer("a_pair", a_pair, persistent=False)
+            self.head_pos = nn.Linear(d, a_pos.shape[0], bias=False)
+            self.head_pair = nn.Linear(d, a_pair.shape[0], bias=False)
         if root_head in ("radicals", "both", "split"):
             assert root_radicals is not None
             self.register_buffer("root_rad", root_radicals.clone())
@@ -256,6 +290,13 @@ class SlotLM(nn.Module):
             hc = self.norm_second(hm + cp)
             if self.root_head == "radicals":
                 add("root", m, self.radical_nll(hc, r))
+            elif self.root_head == "product":
+                let = self.letter_logits(hc)
+                nll = ce(self.head_root(hc).float() + let, r)
+                if self.training:  # value: the product NLL; gradient adds letters alone
+                    alone = ce(let, r)
+                    nll = nll + alone - alone.detach()
+                add("root", m, nll)
             elif self.root_head in ("both", "split"):
                 g = self.head_mix(hc).float().squeeze(-1)
                 lp_id = -ce(self.head_root(hc), r)
@@ -348,6 +389,14 @@ class SlotLM(nn.Module):
         ps = lr[s, int(Route.SOUND)] - self.spell_nll(h[s], tgt["sound"][s])
         via_sound = neg.index_put((s.nonzero().squeeze(1),), ps)
         return via_mem, via_sound
+
+    def letter_logits(self, h: torch.Tensor) -> torch.Tensor:
+        """Letter score of every root: radicals at their positions + adjacent radical pairs."""
+        a_pos = cast(torch.Tensor, self.a_pos)
+        a_pair = cast(torch.Tensor, self.a_pair)
+        pos = self.head_pos(h) @ a_pos.to(h.dtype)
+        pair = self.head_pair(h) @ a_pair.to(h.dtype)
+        return (pos + pair).float()
 
     def radical_nll(self, h: torch.Tensor, root: torch.Tensor) -> torch.Tensor:
         """NLL per word of the root written as radicals, then <end>."""

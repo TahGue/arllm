@@ -378,3 +378,39 @@ def test_split_dev_pairs() -> None:
     model(b)["root"].backward()
     for head in (model.head_root, model.head_rad):
         assert head.weight.grad is not None and head.weight.grad.any()
+
+
+def test_product_root_head() -> None:
+    """root_head="product": id logits + letter scores, normalized over roots (exact NLL)."""
+    torch.manual_seed(0)
+    table = root_radical_table(["كتب", "قول", "دحرج", "كتم", "علم", "عمل", "بحث"])
+    model = SlotLM(
+        SlotVocab(7, 5, 3, 4, 9, 20),
+        BackboneConfig(32, 2, 2, max_len=16),
+        d_speller=16,
+        root_head="product",
+        root_radicals=table,
+    )
+    # كتب and كتم share their first two radicals and the pair between them.
+    a_pos, a_pair = model.a_pos, model.a_pair
+    assert torch.equal(a_pos.sum(0), torch.tensor([4.0, 4, 5, 4, 4, 4, 4]))
+    assert (a_pair[:, 0] * a_pair[:, 3]).sum() == 1
+    out = model(toy_batch(), per_slot=True)
+    assert torch.isfinite(out["nll"])
+    assert torch.allclose(out["per_slot"].sum(), out["nll"], atol=1e-4)
+    out["nll"].backward()
+    for head in (model.head_root, model.head_pos, model.head_pair):
+        assert head.weight.grad is not None and head.weight.grad.any()
+    b = toy_batch(b=1)
+    b["route"][:, -1] = Route.MORPH
+    for k in ("pattern", "prefix", "suffix"):
+        b[k][:, -1] = 1
+    b["memory"][:, -1] = -1
+    model.eval()
+    tot = torch.tensor(0.0)
+    for r in range(7):
+        alt = {k: v.clone() for k, v in b.items()}
+        alt["root"][:, -1] = r
+        with torch.no_grad():
+            tot = tot + torch.exp(-model(alt, per_slot=True)["per_root"][-1])
+    assert torch.allclose(tot, torch.tensor(1.0), atol=1e-4)
