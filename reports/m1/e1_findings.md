@@ -336,3 +336,41 @@ has not seen.
 Next, the classic fix (deleted interpolation, Jelinek–Mercer): set aside a second group of
 pairs in train whose words train only the mix weight (and the context-only head), never the
 conditional head. Then the weight sees, in training, what an unseen pair looks like.
+
+## E9: back-off trained by deleted interpolation (seed 0)
+
+`build_slots.py --holdout 0.2 --devpairs 0.2` (same held-out pairs and train text as E6)
+flags a second group of 1,863 pairs, 551k train words, as dev pairs. With `--order backoff`
+those words give the pattern-conditioned root head no gradient, so to it they look unseen,
+while the mix weight and the context-only root head train on them. The mix weight also sees
+both heads' entropies (`reports/m1/e9_heldout.md`, BPC):
+
+| Model | held-out pairs | dev pairs | other rare MORPH | all val |
+|---|---|---|---|---|
+| slot GRU (E6) | 2.253 | 1.417 | 1.843 | 1.327 |
+| slot GRU, mix (E8) | 2.258 | 1.416 | 1.844 | 1.329 |
+| slot GRU, back-off | 2.250 | 1.813 | 1.848 | 1.355 |
+| slot tf + marginal (E6) | 2.203 | 1.375 | 1.843 | 1.288 |
+| slot tf + marginal, back-off | 2.198 | 1.437 | 1.842 | 1.292 |
+| char (E6) | 2.044 | 1.319 | 1.680 | 1.248 |
+
+**No gain on held-out pairs, and a loss on the dev pairs themselves.** The reason is in
+the two root heads (mean −log₂ p of the true root, GRU back-off model, MORPH words):
+
+| Words | weight on conditional | conditional head | context-only head |
+|---|---|---|---|
+| held-out pairs | 0.83 | 11.3 bits | 14.7 bits |
+| dev pairs | 0.76 | 11.8 bits | 9.9 bits |
+| other | 0.81 | 4.4 bits | 12.5 bits |
+
+A uniform guess over the 3,835 roots costs 11.9 bits. **On held-out-pair words, both root
+heads are at or below chance**, so no mix of them can help. The context-only head is good
+only on dev pairs, whose words it has seen in the text. The entropy features do not tell the
+groups apart either (weight 0.81–0.83 everywhere).
+
+This closes the "which head" question (E7–E9). The problem is not the chain order or the
+back-off: a root predicted as one id from a 3,835-way table does not generalize to contexts
+it was not trained in. The char model predicts the same root one letter at a time, sharing
+letter statistics across all roots. That is the case for **roots as radicals**: predict the
+root as a short sequence of its 3–4 consonants (or factor its id over radical positions),
+so an unseen pair gets the letter-level generalization that the char model has.

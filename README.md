@@ -111,13 +111,15 @@ What we have learned so far:
   | E7 | root first, then pattern | 2.22 | 1.33 |
   | E7 | ignores the pattern | 2.13 | 1.52 |
   | E8 | learned mix of both | 2.26 (letter decoder: 2.21) | 1.33 (1.29) |
+  | E9 | mix trained on a second set of set-aside pairs | 2.25 (2.20) | 1.36 (1.29) |
   | — | char model | **2.04** | **1.25** |
 
   The root head given the pattern has memorized which roots go with each pattern, so a new
-  pair gets little probability. Ignoring the pattern helps new pairs but costs more
-  everywhere else. A learned mix trusts the conditional head on new pairs too, because in
-  training every pair it sees is a seen pair. Next: train the mix weight on a separate group
-  of pairs (deleted interpolation), or build roots from their radicals.
+  pair gets little probability. Ignoring the pattern, mixing the two heads, or training the
+  mix on set-aside pairs (deleted interpolation) all fail for the same reason: on new-pair
+  words both root heads score the true root at or below chance (11–15 bits, uniform is 11.9).
+  A root as one id from a 3,835-way table does not generalize to new contexts; the char
+  model spells the same root letter by letter. Next: predict roots as their radicals.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).
