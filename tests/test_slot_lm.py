@@ -5,7 +5,13 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from arllm.model.backbone import BackboneConfig  # noqa: E402
-from arllm.model.slot_lm import CharLM, SlotLM, SlotVocab, root_radical_table  # noqa: E402
+from arllm.model.slot_lm import (  # noqa: E402
+    CharLM,
+    SlotLM,
+    SlotVocab,
+    pattern_char_table,
+    root_radical_table,
+)
 from arllm.tokenizer.slots import Route  # noqa: E402
 
 
@@ -414,3 +420,28 @@ def test_product_root_head() -> None:
         with torch.no_grad():
             tot = tot + torch.exp(-model(alt, per_slot=True)["per_root"][-1])
     assert torch.allclose(tot, torch.tensor(1.0), atol=1e-4)
+
+
+def test_spelled_pattern_head() -> None:
+    """pattern_head="spell": the pattern is written char by char after the root."""
+    torch.manual_seed(0)
+    patterns = ["1َ2َ3", "مَ1ْ2ُو3", "1َا2ِ3", "1ُ2ُو3", "اِسْتِ1ْ2َ3"]
+    table = pattern_char_table(patterns)
+    assert table.shape == (5, 16) and table[0, 5] == 1 and table[0, 6] == 0
+    model = SlotLM(
+        SlotVocab(7, 5, 3, 4, 9, 20),
+        BackboneConfig(32, 2, 2, max_len=16),
+        d_speller=16,
+        order="root_pattern",
+        pattern_head="spell",
+        pattern_chars=table,
+    )
+    out = model(toy_batch(), per_slot=True)
+    assert torch.isfinite(out["nll"])
+    assert torch.allclose(out["per_slot"].sum(), out["nll"], atol=1e-4)
+    out["nll"].backward()
+    assert model.head_pat.weight.grad is not None and model.head_pat.weight.grad.any()
+    assert model.head_pattern.weight.grad is None or not model.head_pattern.weight.grad.any()
+    h = torch.randn(1, 32)
+    total = sum(torch.exp(-model.pattern_nll(h, torch.tensor([i]))) for i in range(5))
+    assert float(total.detach()) <= 1.0 + 1e-5

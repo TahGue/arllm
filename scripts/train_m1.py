@@ -29,11 +29,13 @@ from arllm.model.slot_lm import (
     LETTERS,
     ORDERS,
     PARTS,
+    PATTERN_HEADS,
     ROOT_HEADS,
     CharLM,
     SlotLM,
     SlotVocab,
     n_params,
+    pattern_char_table,
     root_radical_table,
 )
 from arllm.tokenizer.slots import Route
@@ -48,6 +50,12 @@ def radicals(data: Path) -> torch.Tensor:
     """Radical table of the root vocabulary in a slot data folder."""
     roots = json.loads((data / "vocab.json").read_text(encoding="utf-8"))["root"]
     return root_radical_table(roots)
+
+
+def pattern_chars(data: Path) -> torch.Tensor:
+    """Character table of the pattern vocabulary in a slot data folder."""
+    patterns = json.loads((data / "vocab.json").read_text(encoding="utf-8"))["pattern"]
+    return pattern_char_table(patterns)
 
 
 class SlotData:
@@ -151,6 +159,7 @@ def main() -> int:
     ap.add_argument("--n-buckets", type=int, default=32768, help="n-gram hash buckets")
     ap.add_argument("--speller", choices=["gru", "tf"], default="gru", help="letter decoder")
     ap.add_argument("--root-head", choices=ROOT_HEADS, default="id", help="root head")
+    ap.add_argument("--pattern-head", choices=PATTERN_HEADS, default="id", help="pattern head")
     ap.add_argument("--sp-layers", type=int, default=3, help="layers of the tf speller")
     ap.add_argument("--d-speller", type=int, default=256)
     ap.add_argument("--marginal", action="store_true", help="train on sum over derivations")
@@ -196,6 +205,8 @@ def main() -> int:
             d_speller=args.d_speller,
             root_head=args.root_head,
             root_radicals=radicals(Path(args.data)) if args.root_head != "id" else None,
+            pattern_head=args.pattern_head,
+            pattern_chars=pattern_chars(Path(args.data)) if args.pattern_head != "id" else None,
         )
         train: SlotData | CharData = SlotData(Path(args.data) / "train.npz")
         val: SlotData | CharData = SlotData(Path(args.data) / "val.npz")

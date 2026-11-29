@@ -28,6 +28,10 @@ One backbone position per word. The next word is predicted by an in-slot chain:
     radicals), normalized over the root vocabulary, so the NLL is exact. The letter scores
     are also trained alone (softmax over roots of the letter scores only), so they stand on
     their own for roots the id head has not seen with this pattern.
+    With pattern_head="spell" (order="root_pattern" only) the pattern is written one
+    character at a time (its letters, its marks, and digits for the root slots, then <end>)
+    by a small GRU started from the context + root state, like the char model writes a stem
+    after its root letters. Mass on strings that are not patterns is wasted (upper bound).
     route → memory id                             (MEMORY)
     route → characters … <eow>                    (SOUND, small GRU speller)
     route = EOD                                   (end of document)
@@ -74,6 +78,8 @@ class SlotVocab:
 
 ROOT_HEADS = ("id", "radicals", "both", "split", "product")
 MAX_RADICALS = 5  # longest root (4) + <end>
+PATTERN_HEADS = ("id", "spell")
+MAX_PATTERN = 16  # longest pattern (15) + <end>
 
 
 def root_radical_table(roots: list[str]) -> torch.Tensor:
@@ -83,6 +89,17 @@ def root_radical_table(roots: list[str]) -> torch.Tensor:
     out = torch.zeros(len(roots), MAX_RADICALS, dtype=torch.long)
     for i, r in enumerate(roots):
         ids = [*(ix[c] for c in r[: MAX_RADICALS - 1]), 1]
+        out[i, : len(ids)] = torch.tensor(ids)
+    return out
+
+
+def pattern_char_table(patterns: list[str]) -> torch.Tensor:
+    """Pattern id → character ids (from 2, then <end> = 1, PAD = 0)."""
+    chars = sorted({c for p in patterns for c in p})
+    ix = {c: i + 2 for i, c in enumerate(chars)}
+    out = torch.zeros(len(patterns), MAX_PATTERN, dtype=torch.long)
+    for i, p in enumerate(patterns):
+        ids = [*(ix[c] for c in p[: MAX_PATTERN - 1]), 1]
         out[i, : len(ids)] = torch.tensor(ids)
     return out
 
@@ -128,11 +145,16 @@ class SlotLM(nn.Module):
         sp_layers: int = 3,
         root_head: str = "id",
         root_radicals: torch.Tensor | None = None,
+        pattern_head: str = "id",
+        pattern_chars: torch.Tensor | None = None,
     ) -> None:
         super().__init__()
         assert root_head in ROOT_HEADS, root_head
         assert root_head == "id" or (root_radicals is not None and order == "pattern_root")
         self.root_head = root_head
+        assert pattern_head in PATTERN_HEADS, pattern_head
+        assert pattern_head == "id" or (pattern_chars is not None and order == "root_pattern")
+        self.pattern_head = pattern_head
         assert speller in SPELLERS, speller
         self.speller = speller
         self.marginal = marginal
@@ -183,6 +205,14 @@ class SlotLM(nn.Module):
         self.sp_out = nn.Linear(d_speller, vocab.chars, bias=False)
         if root_head in ("both", "split"):
             self.head_mix = nn.Linear(d, 1, bias=False)
+        if pattern_head == "spell":
+            assert pattern_chars is not None
+            self.register_buffer("pat_chars", pattern_chars.clone())
+            n_pc = int(pattern_chars.max()) + 1
+            self.pat_init = nn.Linear(d, d_speller)
+            self.pat_emb = nn.Embedding(n_pc, d_speller)
+            self.pat_gru = nn.GRU(d_speller, d_speller, batch_first=True)
+            self.head_pat = nn.Linear(d_speller, n_pc, bias=False)
         if root_head == "product":
             assert root_radicals is not None
             n_rad = int(root_radicals.max()) + 1
@@ -318,7 +348,11 @@ class SlotLM(nn.Module):
                 add("root", m, ce(self.head_root(hc), r))
         elif self.order == "root_pattern":
             add("root", m, ce(self.head_root(hm), r))
-            add("pattern", m, ce(self.head_pattern(self.norm_second(hm + cr)), p))
+            hr = self.norm_second(hm + cr)
+            if self.pattern_head == "spell":
+                add("pattern", m, self.pattern_nll(hr, p))
+            else:
+                add("pattern", m, ce(self.head_pattern(hr), p))
         elif self.order == "mix":
             add("pattern", m, ce(self.head_pattern(hm), p))
             hc = self.norm_second(hm + cp)
@@ -401,14 +435,31 @@ class SlotLM(nn.Module):
     def radical_nll(self, h: torch.Tensor, root: torch.Tensor) -> torch.Tensor:
         """NLL per word of the root written as radicals, then <end>."""
         rad = cast(torch.Tensor, self.root_rad)[root]  # N×5
+        return self._seq_nll(h, rad, self.rad_init, self.rad_emb, self.rad_gru, self.head_rad)
+
+    def pattern_nll(self, h: torch.Tensor, pattern: torch.Tensor) -> torch.Tensor:
+        """NLL per word of the pattern written character by character, then <end>."""
+        seq = cast(torch.Tensor, self.pat_chars)[pattern]  # N×MAX_PATTERN
+        return self._seq_nll(h, seq, self.pat_init, self.pat_emb, self.pat_gru, self.head_pat)
+
+    def _seq_nll(
+        self,
+        h: torch.Tensor,
+        seq: torch.Tensor,
+        init: nn.Linear,
+        emb: nn.Embedding,
+        gru: nn.GRU,
+        head: nn.Linear,
+    ) -> torch.Tensor:
+        """NLL of a short PAD-ended id sequence (ids from 1) decoded by a GRU from h."""
         if h.shape[0] == 0:
             return h.new_zeros(0, dtype=torch.float)
-        h0 = torch.tanh(self.rad_init(h)).unsqueeze(0)
-        bos = torch.ones_like(rad[:, :1])
-        x = self.rad_emb(torch.cat([bos, rad[:, :-1]], dim=1))
-        y, _ = self.rad_gru(x.to(h0.dtype), h0)
-        logits = softcap(self.head_rad(y).float(), self.cfg.softcap)
-        nll = F.cross_entropy(logits.transpose(1, 2), rad, ignore_index=0, reduction="none")
+        h0 = torch.tanh(init(h)).unsqueeze(0)
+        bos = torch.ones_like(seq[:, :1])
+        x = emb(torch.cat([bos, seq[:, :-1]], dim=1))
+        y, _ = gru(x.to(h0.dtype), h0)
+        logits = softcap(head(y).float(), self.cfg.softcap)
+        nll = F.cross_entropy(logits.transpose(1, 2), seq, ignore_index=0, reduction="none")
         return nll.sum(1)
 
     def spell_nll(self, h: torch.Tensor, chars: torch.Tensor) -> torch.Tensor:
