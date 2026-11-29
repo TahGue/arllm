@@ -108,7 +108,9 @@ def main() -> int:
     sval = SlotData(split / "val.npz")
     held = np.load(split / "val.npz")["heldout"].astype(bool)
     route = sval.cols["route"]
-    rare = (route == Route.MORPH) & (sval.cols["memory"] < 0) & ~held
+    z = np.load(split / "val.npz")
+    dev = z["devpair"].astype(bool) if "devpair" in z else np.zeros_like(held)
+    rare = (route == Route.MORPH) & (sval.cols["memory"] < 0) & ~held & ~dev
     stats = json.loads((split / "stats.json").read_text(encoding="utf-8"))
     ln2 = math.log(2)
 
@@ -129,6 +131,7 @@ def main() -> int:
         valid &= np.isfinite(v)
     groups = {
         "held-out pairs": held,
+        **({"dev pairs (E9: train text, not the conditional head)": dev} if dev.any() else {}),
         "other MORPH, not in memory": rare,
         "all words": np.ones_like(held),
     }

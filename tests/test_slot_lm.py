@@ -45,7 +45,7 @@ def test_slot_lm_loss_is_finite_and_backprops() -> None:
 COMPONENTS = ("route", "pattern", "root", "prefix", "suffix", "memory", "sound")
 
 
-@pytest.mark.parametrize("order", ["pattern_root", "root_pattern", "independent", "mix"])
+@pytest.mark.parametrize("order", ["pattern_root", "root_pattern", "independent", "mix", "backoff"])
 def test_per_slot_sums_to_total(order: str) -> None:
     model = SlotLM(
         SlotVocab(7, 5, 3, 4, 9, 20),
@@ -248,3 +248,29 @@ def test_mixed_root_head() -> None:
         with torch.no_grad():
             tot = tot + torch.exp(-model(alt, per_slot=True)["per_root"][-1])
     assert torch.allclose(tot, torch.tensor(1.0), atol=1e-4)
+
+
+def test_backoff_dev_pairs() -> None:
+    """order="backoff": dev-pair words train the mix weight but never the conditional head."""
+    torch.manual_seed(0)
+    model = SlotLM(
+        SlotVocab(7, 5, 3, 4, 9, 20),
+        BackboneConfig(32, 2, 2, max_len=16),
+        d_speller=16,
+        order="backoff",
+    )
+    b = toy_batch()
+    b["route"][:] = Route.MORPH
+    for k, n in (("root", 7), ("pattern", 5), ("prefix", 3), ("suffix", 4)):
+        b[k] = b[k].clamp(min=0) % n
+    b["memory"][:] = -1
+    b["devpair"] = torch.ones_like(b["route"])
+    out = model(b)
+    out["root"].backward()
+    assert model.head_root.weight.grad is None or not model.head_root.weight.grad.any()
+    assert model.head_mix.weight.grad is not None and model.head_mix.weight.grad.any()
+    assert model.head_root_ctx.weight.grad is not None and model.head_root_ctx.weight.grad.any()
+    model.zero_grad()
+    b["devpair"][:] = 0
+    model(b)["root"].backward()
+    assert model.head_root.weight.grad is not None and model.head_root.weight.grad.any()

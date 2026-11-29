@@ -22,6 +22,11 @@ have 20–2000 train tokens, a root with at least 50 train tokens in other patte
 pattern with at least 20 other roots. Val keeps its words and flags them in ``heldout``.
 Write such a split to its own --out folder.
 
+With --devpairs F as well (E9, deleted interpolation): a further fraction F of eligible pairs,
+disjoint from the held-out ones, stays in the train text but is flagged ``devpair`` in train
+and val. The slot LM can then train a back-off weight on those words without letting the
+pattern-conditioned root head learn them, so the weight sees what an unseen pair looks like.
+
 Everything written contains or is derived from Tashkeela text and stays in data/interim/.
 """
 
@@ -113,8 +118,9 @@ def pick_holdout(
     val_docs: list[list[str]],
     frac: float,
     seed: int,
-) -> set[tuple[str, str]]:
-    """Root–pattern pairs to remove from train (see the module docstring for eligibility)."""
+    dev_frac: float = 0.0,
+) -> tuple[set[tuple[str, str]], set[tuple[str, str]]]:
+    """Held-out and dev root–pattern pairs (see the module docstring for eligibility)."""
     pair_n: Counter[tuple[str, str]] = Counter()
     for w, (r, s) in splits.items():
         if train_freq.get(w, 0):
@@ -133,7 +139,9 @@ def pick_holdout(
     rng = np.random.default_rng(seed)
     pick = rng.choice(len(eligible), size=round(frac * len(eligible)), replace=False)
     print(f"holdout: {len(eligible):,} eligible pairs", flush=True)
-    return {eligible[i] for i in pick}
+    rest = np.setdiff1d(np.arange(len(eligible)), pick)
+    dev = rng.choice(rest, size=round(dev_frac * len(eligible)), replace=False)
+    return {eligible[i] for i in pick}, {eligible[i] for i in dev}
 
 
 def char_ids(text: str, table: dict[str, int]) -> list[int]:
@@ -156,6 +164,7 @@ def main() -> int:
     ap.add_argument("--out", default=str(OUT))
     ap.add_argument("--holdout", type=float, default=0.0, help="fraction of eligible pairs")
     ap.add_argument("--holdout-seed", type=int, default=0)
+    ap.add_argument("--devpairs", type=float, default=0.0, help="fraction of eligible pairs")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
     out = Path(args.out)
@@ -185,9 +194,12 @@ def main() -> int:
             splits[w] = (r, s)
 
     held: set[tuple[str, str]] = set()
+    dev: set[tuple[str, str]] = set()
     holdout_stats: dict[str, object] = {}
     if args.holdout > 0:
-        held = pick_holdout(splits, train_freq, data["val"], args.holdout, args.holdout_seed)
+        held, dev = pick_holdout(
+            splits, train_freq, data["val"], args.holdout, args.holdout_seed, args.devpairs
+        )
         before = sum(map(len, data["train"]))
         data["train"] = [
             [t for t in d if t not in splits or (splits[t][0], splits[t][1].pattern) not in held]
@@ -195,7 +207,7 @@ def main() -> int:
         ]
         removed = before - sum(map(len, data["train"]))
         train_freq = Counter(t for d in data["train"] for t in d)
-        holdout_stats = {"pairs": len(held), "train_tokens_removed": removed}
+        holdout_stats = {"pairs": len(held), "train_tokens_removed": removed, "dev_pairs": len(dev)}
         print(f"holdout: {len(held):,} pairs, {removed:,} train tokens removed", flush=True)
         (out / "heldout_pairs.json").write_text(
             json.dumps(sorted(held), ensure_ascii=False), encoding="utf-8"
@@ -247,10 +259,13 @@ def main() -> int:
         n_chars = 0
         route_n: Counter[int] = Counter()
         heldout: list[int] = []
+        devpair: list[int] = []
         for d in docs:
             for w in d:
                 c = codes[w]
-                heldout.append(int(w in splits and (splits[w][0], splits[w][1].pattern) in held))
+                pair = (splits[w][0], splits[w][1].pattern) if w in splits else None
+                heldout.append(int(pair in held))
+                devpair.append(int(pair in dev and c[0] == Route.MORPH))
                 for col, v in zip(cols, c, strict=True):
                     col.append(v)
                 route_n[c[0]] += 1
@@ -259,6 +274,7 @@ def main() -> int:
             for col, v in zip(cols, (Route.EOD, -1, -1, -1, -1, -1), strict=True):
                 col.append(v)
             heldout.append(0)
+            devpair.append(0)
             sound_off.append(len(sound))
             sound.append(EOW)
             text = " ".join(d) + "\n"
@@ -278,10 +294,12 @@ def main() -> int:
             chars=np.array(text_ids, np.int16),
             n_chars=np.array(n_chars),
             heldout=np.array(heldout, np.int8),
+            devpair=np.array(devpair, np.int8),
         )
         total = sum(route_n.values())
         stats[s] = {
             "heldout_words": int(sum(heldout)),
+            "devpair_words": int(sum(devpair)),
             "docs": len(docs),
             "tokens": total,
             "chars": n_chars,

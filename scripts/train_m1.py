@@ -39,6 +39,8 @@ class SlotData:
         """``limit``: keep only the first ``limit`` slots (for cheap train-slice scoring)."""
         z = np.load(path)
         self.cols = {k: z[k][:limit].astype(np.int64) for k in COLS}
+        if "devpair" in z:  # E9: pairs the conditional root head must not learn
+            self.cols["devpair"] = z["devpair"][:limit].astype(np.int64)
         off = z["sound_off"]
         self.off = off if limit is None else off[: limit + 1]
         self.sound = z["sound"][: int(self.off[-1])].astype(np.int64)
