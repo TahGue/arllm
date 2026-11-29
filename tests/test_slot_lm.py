@@ -45,7 +45,7 @@ def test_slot_lm_loss_is_finite_and_backprops() -> None:
 COMPONENTS = ("route", "pattern", "root", "prefix", "suffix", "memory", "sound")
 
 
-@pytest.mark.parametrize("order", ["pattern_root", "root_pattern", "independent"])
+@pytest.mark.parametrize("order", ["pattern_root", "root_pattern", "independent", "mix"])
 def test_per_slot_sums_to_total(order: str) -> None:
     model = SlotLM(
         SlotVocab(7, 5, 3, 4, 9, 20),
@@ -218,3 +218,33 @@ def test_independent_stems() -> None:
         with torch.no_grad():
             o1, o2 = model(b), model(alt)
         assert torch.allclose(o1[second], o2[second])
+
+
+def test_mixed_root_head() -> None:
+    """order="mix": the root loss is a proper mixture, between its two heads' losses."""
+    torch.manual_seed(0)
+    model = SlotLM(
+        SlotVocab(7, 5, 3, 4, 9, 20),
+        BackboneConfig(32, 2, 2, max_len=16),
+        d_speller=16,
+        order="mix",
+    )
+    out = model(toy_batch())
+    assert torch.isfinite(out["nll"])
+    out["nll"].backward()
+    assert model.head_root_ctx.weight.grad is not None and model.head_mix.weight.grad is not None
+    # The last slot is only a target, so varying its root leaves the context fixed: the
+    # mixed root probabilities over all roots must sum to 1.
+    b = toy_batch(b=1)
+    b["route"][:, -1] = Route.MORPH
+    for k in ("pattern", "prefix", "suffix"):
+        b[k][:, -1] = 1
+    b["memory"][:, -1] = -1
+    model.eval()
+    tot = torch.tensor(0.0)
+    for r in range(7):
+        alt = {k: v.clone() for k, v in b.items()}
+        alt["root"][:, -1] = r
+        with torch.no_grad():
+            tot = tot + torch.exp(-model(alt, per_slot=True)["per_root"][-1])
+    assert torch.allclose(tot, torch.tensor(1.0), atol=1e-4)

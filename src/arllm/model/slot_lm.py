@@ -6,6 +6,8 @@ One backbone position per word. The next word is predicted by an in-slot chain:
     route → root → pattern → prefix → suffix      (MORPH, order="root_pattern")
     route → {root, pattern} → prefix → suffix     (MORPH, order="independent": root and
                                                    pattern each from the context alone)
+    route → pattern → root (mixed) → prefix → suffix  (MORPH, order="mix": the root is a
+                        learned per-word mix of p(root | pattern, ctx) and p(root | ctx))
     route → memory id                             (MEMORY)
     route → characters … <eow>                    (SOUND, small GRU speller)
     route = EOD                                   (end of document)
@@ -28,7 +30,7 @@ from arllm.model.backbone import Backbone, BackboneConfig, init_weights, softcap
 from arllm.tokenizer.slots import Route
 
 PARTS = ("root", "pattern", "prefix", "suffix")
-ORDERS = ("pattern_root", "root_pattern", "independent")
+ORDERS = ("pattern_root", "root_pattern", "independent", "mix")
 
 
 LETTERS = ("sound", "mean", "ngram")
@@ -103,6 +105,9 @@ class SlotLM(nn.Module):
         self.head_prefix = nn.Linear(d, vocab.prefix, bias=False)
         self.head_suffix = nn.Linear(d, vocab.suffix, bias=False)
         self.head_mem = nn.Linear(d, vocab.memory, bias=False)
+        if order == "mix":  # back-off: context-only root head and the per-word mix weight
+            self.head_root_ctx = nn.Linear(d, vocab.root, bias=False)
+            self.head_mix = nn.Linear(d, 1, bias=False)
         # Speller for SOUND words.
         self.sp_init = nn.Linear(d, d_speller)
         self.sp_emb = nn.Embedding(vocab.chars, d_speller)
@@ -205,6 +210,14 @@ class SlotLM(nn.Module):
         elif self.order == "root_pattern":
             add("root", m, ce(self.head_root(hm), r))
             add("pattern", m, ce(self.head_pattern(self.norm_second(hm + cr)), p))
+        elif self.order == "mix":
+            add("pattern", m, ce(self.head_pattern(hm), p))
+            hc = self.norm_second(hm + cp)
+            g = self.head_mix(hc).float().squeeze(-1)
+            lp_cond = -ce(self.head_root(hc), r)
+            lp_ctx = -ce(self.head_root_ctx(hm), r)
+            mixed = torch.logaddexp(F.logsigmoid(g) + lp_cond, F.logsigmoid(-g) + lp_ctx)
+            add("root", m, -mixed)
         else:  # independent: an unseen pair costs only what its root and pattern cost
             add("pattern", m, ce(self.head_pattern(hm), p))
             add("root", m, ce(self.head_root(hm), r))
