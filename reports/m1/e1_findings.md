@@ -574,3 +574,41 @@ model with less capacity.
 E12 stays the best root head (3 seeds, E14). On held-out pairs every root head tried so far
 (E6–E15) scores the true root at 10–11.5 bits against 11.9 for a uniform guess: the context
 barely constrains which root comes in a new pair, for any of them.
+
+## E16: where the char model wins, by character role
+
+`scripts/eval_roles.py` ([e16_roles.md](e16_roles.md)). Each character of a MORPH word gets a
+role from its split: prefix, root letter, pattern letter, pattern mark (a diacritic in the
+stem), suffix, or the boundary after the word. The char model's cost is summed by role, the
+slot model's canonical cost by part. Bits per character of the group's text (seed 0, GRU slot
+models; the tf + marginal models put a third of their mass on spelling, so their canonical
+parts are not comparable):
+
+| Held-out pairs (86k chars) | prefix | root | pattern (letters + marks) | suffix | boundary / route | total |
+|---|---|---|---|---|---|---|
+| char | 0.138 | 1.165 | **0.468** (0.235 + 0.233) | **0.209** | 0.062 | 2.042 |
+| slot GRU (E6) | 0.125 | 1.165 | 0.666 | 0.273 | 0.080 | 2.309 |
+| slot GRU, split (E12) | 0.125 | **1.103** | 0.668 | 0.277 | 0.082 | 2.255 |
+
+| Other rare MORPH (319k chars) | prefix | root | pattern (letters + marks) | suffix | boundary / route | total |
+|---|---|---|---|---|---|---|
+| char | 0.171 | 0.853 | **0.405** (0.235 + 0.170) | **0.191** | 0.040 | 1.660 |
+| slot GRU (E6) | 0.154 | 0.659 | 0.669 | 0.278 | 0.081 | 1.840 |
+| slot GRU, split (E12) | 0.156 | **0.644** | 0.672 | 0.281 | 0.081 | 1.835 |
+
+**The gap is not in the root.** On held-out pairs the slot model's root costs the same as
+the char model's root letters (E6: 1.165 both), and E12's root is cheaper (1.103). On other
+rare words the slot root is much cheaper (0.65 vs 0.85). E6–E15 were all aimed at the root,
+the one part where the slot model is already level or ahead.
+
+**The gap is the pattern** (+0.20 BPC on held-out pairs, +0.26 on other rare words), then the
+suffix (+0.06/+0.09) and the route (+0.02/+0.04). The pattern gap is the same on new and seen
+pairs, so it is not about generalization to new pairs. The slot model picks the pattern as
+one of 2,594 ids before it knows the root; the char model writes the pattern's letters and
+marks one at a time, each after the root letters before it. Pattern variants that differ in
+one mark (full vs partial diacritization is common in Tashkeela) share nothing in a flat id
+table.
+
+Next: work on the pattern head, e.g. predict the root first and then write the pattern's
+letters and marks with a small decoder conditioned on the root, or factor the pattern into
+its skeleton and its marks.

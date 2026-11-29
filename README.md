@@ -137,6 +137,11 @@ What we have learned so far:
   seed range under 0.01, and no cost elsewhere. Combining the heads per root (E15) is worse:
   the letter-and-pair scores can pin down a whole root, so they memorize as the id head did.
   Every root head so far scores the true root of a new pair at 10–11.5 bits (uniform: 11.9).
+- **Where the gap really is (E16):** splitting the cost by character role shows the slot
+  model's root already costs the same as (E6) or less than (E12) the char model's root letters
+  on unseen pairs. The char model wins on the pattern (0.47 vs 0.67 BPC), the suffix (0.21 vs
+  0.27) and the word boundary, and the pattern gap is the same on seen pairs. Next: a better
+  pattern head (root first, then the pattern's letters and marks written one at a time).
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).
@@ -181,7 +186,7 @@ uv run --extra train python scripts/compare_m1.py --slot m1_slot_s0 --char m1_ch
 
 For the held-out pair test, build a separate split with `build_slots.py --out
 data/interim/slots_e6 --holdout 0.2`, train with `--data data/interim/slots_e6`, and score
-with `scripts/eval_heldout.py`. Checkpoints go to `data/interim/runs/`; metrics (numbers
+with `scripts/eval_heldout.py`; `scripts/eval_roles.py` splits the cost by character role. Checkpoints go to `data/interim/runs/`; metrics (numbers
 only) go to `reports/m1/`.
 
 ## Layout
