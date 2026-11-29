@@ -239,3 +239,46 @@ than the char model with this speller.
    - **E2 (composition)** after E3, at matched parameters and FLOPs.
 3. Build a held-out root–pattern pair split before claiming anything about structural
    generalization.
+
+## E6: held-out root–pattern pairs (seed 0, 5000 steps, wd 0.8)
+
+`build_slots.py --holdout 0.2` removes 20% of eligible root–pattern pairs from the train
+text: 1,863 pairs, 553k train tokens (2.7%). Every root and pattern stays in train through
+other words. Eligible pairs occur in val, have 20–2000 train tokens, a root with 50+ other
+tokens and a pattern with 20+ other roots. 9,043 val words are built on a held-out pair
+(none in the word memory, 99.6% routed MORPH). Each model is compared with the same model
+trained on the full split, which saw these pairs (`reports/m1/e6_heldout.md`, BPC):
+
+| Words | slot tf+marginal | full-data control | slot GRU | control | char | control |
+|---|---|---|---|---|---|---|
+| held-out pairs | 2.203 | 1.368 | 2.253 | 1.433 | **2.044** | 1.318 |
+| other rare MORPH | 1.822 | 1.803 | 1.819 | 1.808 | 1.660 | 1.647 |
+| all val | 1.288 | 1.227 | 1.327 | 1.276 | 1.248 | 1.195 |
+
+**Root + pattern does not generalize to unseen pairs better than letters do.** Never
+having seen the pair costs the char model +0.73 bits per char on those words, the slot
+models +0.82 (GRU) and +0.84 (tf). The slot–char gap on these words is 0.16, the same as
+on other rare rooted words, and up from 0.05 when the pairs were seen. (Most of the rise in
+all-val BPC is these words: they are about 5% of val characters.)
+
+**Where it breaks: the root head.** Per component on the held-out words (GRU, bits per
+char, held out vs control): root 1.160 vs 0.527, pattern 0.663 vs 0.560, suffix 0.271 vs
+0.174, prefix 0.124 vs 0.100. With the `pattern_root` chain the root is predicted given the
+pattern, and that softmax has learned which roots go with each pattern; a root never seen
+with this pattern gets little probability. Three quarters of the extra cost is there.
+
+In the tf+marginal model the letter decoder rescues part of it (spelled share 0.37 on
+held-out words; canonical alone would cost 2.959), but the char model still spells them
+better.
+
+What this suggests next (cheapest first):
+
+1. **Root head blind to the pattern** (predict root and pattern each from the context, or
+   the root first): the product of two marginals gives an unseen pair its fair share. Test
+   on the same split; `root_pattern` order is free to try.
+2. **Root as radicals** (a small decoder over the 3–4 root letters, or radical
+   embeddings tied with the letter table), so a rare root shares parameters with others.
+3. **Pair dropout in training**: sometimes hide the pattern from the root head, so the
+   root head learns a context-only fallback.
+
+Single seed; the split also removes words from the train text (the same for both models).
