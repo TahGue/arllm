@@ -326,3 +326,28 @@ def test_both_root_heads() -> None:
         p_rad = torch.stack([torch.exp(-model.radical_nll(h, r[i].expand(3))) for i in r], 1)
         tot = (torch.sigmoid(g) * p_id + torch.sigmoid(-g) * p_rad).sum(-1)
     assert (tot <= 1.0 + 1e-5).all()
+
+
+def test_split_root_heads() -> None:
+    """root_head="split": same value as "both", but each head gets its own loss's gradient."""
+    table = root_radical_table(["كتب", "قول", "دحرج", "كتم", "علم", "عمل", "بحث"])
+    outs, grads = {}, {}
+    for head in ("both", "split"):
+        torch.manual_seed(0)
+        model = SlotLM(
+            SlotVocab(7, 5, 3, 4, 9, 20),
+            BackboneConfig(32, 2, 2, max_len=16),
+            d_speller=16,
+            root_head=head,
+            root_radicals=table,
+        )
+        with torch.no_grad():  # gate at 0.5 for every word
+            model.head_mix.weight.fill_(0.0)
+        out = model(toy_batch(), per_slot=True)
+        out["root"].backward()
+        outs[head] = out["root"].detach()
+        grads[head] = model.head_rad.weight.grad
+    assert torch.allclose(outs["both"], outs["split"], atol=1e-5)
+    assert grads["split"] is not None and grads["both"] is not None
+    # With gate 0.5 the end-to-end mix scales the radical gradient down; split does not.
+    assert grads["split"].abs().sum() > grads["both"].abs().sum()

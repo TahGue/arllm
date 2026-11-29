@@ -18,7 +18,9 @@ One backbone position per word. The next word is predicted by an in-slot chain:
     roots is wasted, so the root NLL stays an upper bound.
     With root_head="both" the root is a learned per-word mix of the id head and the radical
     head, p = σ(g)·p_id + (1−σ(g))·p_rad: the id head for roots seen with this pattern, the
-    radicals for new pairs.
+    radicals for new pairs. Trained end to end, the gate collapses onto the faster id head
+    and the radical head starves (E11). root_head="split" scores the same mix, but each head
+    is trained on its own loss and the gate on the mix with both heads' log-probs detached.
     route → memory id                             (MEMORY)
     route → characters … <eow>                    (SOUND, small GRU speller)
     route = EOD                                   (end of document)
@@ -63,7 +65,7 @@ class SlotVocab:
     chars: int  # sound units (PAD, EOW, 256 bytes, then characters)
 
 
-ROOT_HEADS = ("id", "radicals", "both")
+ROOT_HEADS = ("id", "radicals", "both", "split")
 MAX_RADICALS = 5  # longest root (4) + <end>
 
 
@@ -151,9 +153,9 @@ class SlotLM(nn.Module):
                 BackboneConfig(d_speller, sp_layers, max(1, d_speller // 64), max_len=MAX_LETTERS)
             )
         self.sp_out = nn.Linear(d_speller, vocab.chars, bias=False)
-        if root_head == "both":
+        if root_head in ("both", "split"):
             self.head_mix = nn.Linear(d, 1, bias=False)
-        if root_head in ("radicals", "both"):
+        if root_head in ("radicals", "both", "split"):
             assert root_radicals is not None
             self.register_buffer("root_rad", root_radicals.clone())
             n_rad = int(root_radicals.max()) + 1
@@ -252,11 +254,19 @@ class SlotLM(nn.Module):
             hc = self.norm_second(hm + cp)
             if self.root_head == "radicals":
                 add("root", m, self.radical_nll(hc, r))
-            elif self.root_head == "both":
+            elif self.root_head in ("both", "split"):
                 g = self.head_mix(hc).float().squeeze(-1)
                 lp_id = -ce(self.head_root(hc), r)
                 lp_rad = -self.radical_nll(hc, r)
                 mixed = torch.logaddexp(F.logsigmoid(g) + lp_id, F.logsigmoid(-g) + lp_rad)
+                if self.root_head == "split":
+                    # Value: the mixed NLL. Gradient: each head's own NLL, plus the mixed NLL
+                    # for the gate alone (heads detached).
+                    gate = -torch.logaddexp(
+                        F.logsigmoid(g) + lp_id.detach(), F.logsigmoid(-g) + lp_rad.detach()
+                    )
+                    surr = gate - lp_id - lp_rad
+                    mixed = mixed.detach() - surr + surr.detach()
                 add("root", m, -mixed)
             else:
                 add("root", m, ce(self.head_root(hc), r))
