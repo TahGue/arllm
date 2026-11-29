@@ -514,3 +514,24 @@ heads' probabilities and renormalizing over the root vocabulary), not a better g
 
 The gate line (E8, E9, E11–E13) is closed. E12 stays the best root head; it still needs
 more seeds to show its gain is real.
+
+## E14: seeds for E12
+
+E6 and E12 retrained with seeds 1 and 2 (same held-out split, 5000 steps), so each has
+seeds 0–2 ([e14_heldout_gru.md](e14_heldout_gru.md), [e14_heldout_tf.md](e14_heldout_tf.md)).
+Mean over the three seeds, with the range (max − min):
+
+| Model | held-out pairs | other rare MORPH | all val |
+|---|---|---|---|
+| slot GRU (E6) | 2.257 (0.007) | 1.821 (0.005) | 1.330 (0.006) |
+| slot GRU, split (E12) | **2.210** (0.005) | 1.816 (0.006) | 1.329 (0.003) |
+| slot tf + marginal (E6) | 2.202 (0.003) | 1.820 (0.004) | 1.285 (0.005) |
+| slot tf + marginal, split (E12) | **2.180** (0.008) | 1.812 (0.005) | 1.284 (0.001) |
+| char (E6, seed 0) | 2.044 | 1.660 | 1.248 |
+
+- **The E12 gain on held-out pairs is real:** −0.047 for GRU and −0.021 for tf, against a
+  seed range of under 0.01. Every E12 seed beats every E6 seed on held-out pairs.
+- Other rare MORPH words improve slightly (−0.005 / −0.007, about the size of the seed
+  range); all val is unchanged. So the gain comes at no cost.
+- The gap to the char model on held-out pairs is still 0.14–0.17 BPC: E12 closes about a
+  quarter of it for GRU and a seventh for tf.
