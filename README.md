@@ -104,8 +104,8 @@ What we have learned so far:
 - **Held-out root–pattern pairs (E6):** on words built from root–pattern pairs never seen in
   training, the char model wins (2.04 vs 2.20 BPC). Most of the slot model's extra cost is in
   the root head, which predicts the root given the pattern and has memorized which roots go
-  with each pattern. Variants that predict the root without seeing the pattern are being
-  tested now.
+  with each pattern. Predicting the root without seeing the pattern (E7) helps on unseen
+  pairs (2.13) but costs more everywhere else; mixing the two is next.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).

@@ -282,3 +282,32 @@ What this suggests next (cheapest first):
    root head learns a context-only fallback.
 
 Single seed; the split also removes words from the train text (the same for both models).
+
+## E7: root head blind to the pattern (held-out split, seed 0)
+
+Same split and settings as E6; only the order of the root and pattern heads changes
+(`--order`). `independent` predicts root and pattern each from the context alone
+(`reports/m1/e7_heldout.md`, BPC):
+
+| Model | Order | held-out pairs | other rare MORPH | all val |
+|---|---|---|---|---|
+| slot GRU | pattern → root (E6) | 2.253 | 1.819 | 1.327 |
+| slot GRU | root → pattern | 2.223 | 1.820 | 1.326 |
+| slot GRU | independent | **2.125** | 2.074 | 1.518 |
+| slot tf + marginal | pattern → root (E6) | 2.203 | 1.822 | 1.288 |
+| slot tf + marginal | independent | 2.177 | 1.866 | 1.299 |
+| char | — | **2.044** | 1.660 | 1.248 |
+
+**A trade-off, not a fix.** Independent heads give unseen pairs their fair share (−0.13 on
+held-out words for the GRU model), but they throw away what the pair tells: which patterns
+a root takes is a strong constraint, and losing it costs +0.26 on other rare rooted words
+and +0.19 on all val. Root first is a small free gain (−0.03 on held-out, the same
+elsewhere). With the letter decoder, the independent model hands more words to the speller
+(spelled share 0.55 on held-out words, 0.37 before), and overall it is slightly worse.
+The char model still wins on unseen pairs by 0.08 or more.
+
+What would keep both: **interpolate** the conditional and the independent root
+distribution, p(root | pattern, ctx) = λ·p_cond + (1−λ)·p_ctx, with λ learned per slot
+(classic back-off). Seen pairs keep the sharp conditional; unseen pairs fall back to the
+context-only root. The other open route is roots as radicals, so a root's probability
+shares parameters with roots that look like it.

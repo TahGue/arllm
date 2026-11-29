@@ -134,7 +134,7 @@ def main() -> int:
     }
     h = stats["holdout"]
     md = [
-        "# E6: held-out root–pattern pairs (val)",
+        "# Held-out root–pattern pairs (val)",
         "",
         f"{h['pairs']:,} pairs held out; {h['train_tokens_removed']:,} train tokens removed "
         f"({100 * h['train_tokens_removed'] / (stats['train']['tokens'] + h['train_tokens_removed']):.1f}%). "  # noqa: E501
