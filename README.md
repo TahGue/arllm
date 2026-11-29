@@ -1,17 +1,118 @@
 # arllm — Arabic Phonetic LLM from Scratch
 
-An Arabic-first language model whose unit is the **word slot**: each word is factored into
-الجذر (root) + الوزن (pattern) + الزوائد (affixes), with a sound fallback and a word memory.
-Spelling, vowelling and pronunciation are handled by a deterministic rule engine; only the
-middle of the pipeline is learned.
+An experimental Arabic-first language model, built from scratch, whose unit is the **word
+slot** instead of a subword token. Each word is factored the way Arabic grammar describes it:
+
+- الجذر **root**: the consonant skeleton that carries the meaning (ك ت ب "writing"),
+- الوزن **pattern**: the template of vowels and extra letters that shapes it (مَفْعُول "the
+  thing done"),
+- الزوائد **affixes**: proclitics, case and mood endings, pronoun suffixes,
+
+with two fallbacks: a **word memory** for frequent irregular forms and function words, and a
+**sound route** that spells names and loanwords letter by letter. Spelling, vowelling and
+pronunciation are meant to be handled by deterministic rules; only the middle is learned.
+
+This is a long-running research project. Most of it is experiments, and negative results are
+kept and written up as carefully as positive ones.
 
 See [MEGA_PLAN.md](MEGA_PLAN.md) for the full plan, specs and gates.
 
+## Why
+
+Subword tokenizers (BPE) cut Arabic words at arbitrary points. Arabic morphology is
+non-concatenative: the root is interleaved with the pattern (كَتَبَ، كَاتِب، مَكْتُوب،
+كُتُب), so the parts that carry meaning never appear as contiguous substrings. The bet:
+
+1. **Density:** one position per word gives several times fewer positions than BPE, so a
+   longer context for the same compute.
+2. **Generalization:** a model that knows roots and patterns separately should handle a
+   root–pattern combination it has never seen, which a string model has to guess from
+   letters.
+3. **Vowelling for free:** if the model predicts the pattern, it predicts the diacritics, so
+   diacritization becomes a side effect of language modeling.
+
+The measurable targets (density, bits per character against a fair baseline,
+generalization on held-out root×pattern words, diacritic error rate) are in MEGA_PLAN §1.
+
+## How a word becomes a slot
+
+Until the rule-based generator exists, each diacritized word is split around the letters of
+its root, which makes every split exactly reversible:
+
+```
+وَالْمَكْتُوبَةُ   root كتب
+  prefix   وَالْ         (conjunction + article)
+  pattern  مَ1ْ2ُو3      (root letters replaced by their position)
+  suffix   َةُ           (last radical's mark, feminine ending, case)
+```
+
+Each word gets one route:
+
+| Route | What | Share of training words |
+|---|---|---|
+| MORPH | root + pattern + prefix + suffix | 55% |
+| MEMORY | one of the 30k most frequent words | 44% |
+| SOUND | spelled out by a letter decoder | 0.7% |
+
+The model is a decoder-only transformer (pre-norm RMSNorm, SwiGLU, RoPE) with one position
+per word. The next word is predicted by a small in-slot chain: route, then pattern, then
+root, then affixes, each conditioned on the earlier parts. A word's probability can also be
+summed over its other derivations (via memory, or spelled).
+
+## Data
+
+| Source | Use | License |
+|---|---|---|
+| Tashkeela v0.3 (75.6M words, diacritized, mostly classical) | training and val text | GPL v2 |
+| Quranic Arabic Corpus v0.4 | gold roots to score the analyzer | GPL |
+| AlKhalil Morpho Sys 2 | candidate analyses | GPL v3 |
+| CAMeL Tools 1.6 + msa-r13 DB | candidate analyses, context features | MIT + GPL v2 |
+
+Every source is recorded in [data/licenses.yaml](data/licenses.yaml) before download. No
+corpus text or anything derived from it is committed; it stays in `data/raw` and
+`data/interim`.
+
 ## Status
 
-Phase 0, week 1: repository scaffold, license registry, normalizer.
+**Phase 0 (rule engine and tokenizer):** in progress.
+
+- Normalizer, with separate Uthmani and Imla'i script modes (ADR-002).
+- Document-level Tashkeela split (ADR-003).
+- Morphological analyzer (ADR-001): AlKhalil candidates + CAMeL context + a learned chooser
+  reach about 95% root accuracy on the Quranic Arabic Corpus. A 300-word hand check on
+  Tashkeela is waiting for annotation.
+
+**Phase 1 prototype (M1):** the slot LM against a char-level model with the same backbone,
+both trained on 20M Tashkeela words (25M-parameter backbone, 5000 steps, RTX 4090). Val bits
+per character, lower is better:
+
+| Model | Val BPC | Train time |
+|---|---|---|
+| Char model | 1.194 | 38 min |
+| Slot LM, first version | 1.299 | 7 min |
+| Slot LM + weight decay 0.8 | 1.282 | 12 min |
+| + summed derivations in training | 1.250 | 12 min |
+| + transformer letter decoder | 1.227 | 21 min |
+
+What we have learned so far:
+
+- The slot model trains 2–5× faster than the char model, but still trails it by 0.03–0.04
+  BPC.
+- Its deficit is generalization, not fit: train BPC is the same for both models.
+- Every gain so far came from the fallbacks (word memory, letter decoder), not from root and
+  pattern.
+- **Held-out root–pattern pairs (E6):** on words built from root–pattern pairs never seen in
+  training, the char model wins (2.04 vs 2.20 BPC). Most of the slot model's extra cost is in
+  the root head, which predicts the root given the pattern and has memorized which roots go
+  with each pattern. Variants that predict the root without seeing the pattern are being
+  tested now.
+
+The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
+Literature reviews that feed the experiment list are in [reports/](reports/).
 
 ## Setup
+
+Windows or Linux, Python managed by [uv](https://docs.astral.sh/uv/).
 
 ```powershell
 uv sync --group dev
@@ -21,28 +122,58 @@ uv run pytest
 Optional extras:
 
 ```powershell
-uv sync --group dev --extra morph   # CAMeL Tools (Phase 0 analyzer candidate)
-uv sync --group dev --extra train   # PyTorch (Phase 1+)
+uv sync --group dev --extra morph   # CAMeL Tools (analyzer)
+uv sync --group dev --extra train   # PyTorch (models)
 ```
+
+## Reproducing M1
+
+First download Tashkeela with `scripts/fetch.py <source_id> <url>`, using the source
+recorded in `data/licenses.yaml`. Then build the slot arrays, train both models, and compare
+them word by word:
+
+```powershell
+uv run --extra morph --extra train python scripts/build_slots.py
+```
+
+```powershell
+uv run --extra train python scripts/train_m1.py --model slot --wd 0.8 --speller tf --marginal
+```
+
+```powershell
+uv run --extra train python scripts/train_m1.py --model char --wd 0.8 --accum 3
+```
+
+```powershell
+uv run --extra train python scripts/compare_m1.py --slot m1_slot_s0 --char m1_char_s0
+```
+
+For the held-out pair test, build a separate split with `build_slots.py --out
+data/interim/slots_e6 --holdout 0.2`, train with `--data data/interim/slots_e6`, and score
+with `scripts/eval_heldout.py`. Checkpoints go to `data/interim/runs/`; metrics (numbers
+only) go to `reports/m1/`.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `src/arllm/normalize` | Unicode cleanup, tatweel removal, diacritic ordering |
-| `src/arllm/morph` | Analyzer wrapper, canonical analysis, pattern templates |
-| `src/arllm/generator` | WordSlot → diacritized word |
-| `src/arllm/phonetics` | Sun/moon letters, hamzat al-wasl, waqf, tajweed profile |
-| `src/arllm/rhythm` | Arud tagger |
-| `src/arllm/tokenizer` | WordSlot, vocabularies, routing |
-| `src/arllm/model`, `train`, `eval` | Model, training, evaluation (Phase 1+) |
-| `data/licenses.yaml` | License registry: every data source is recorded here before download |
+| `src/arllm/normalize` | Unicode cleanup, tatweel removal, diacritic ordering, Uthmani mode |
+| `src/arllm/data` | Tashkeela and QAC readers, Buckwalter, license registry |
+| `src/arllm/morph` | AlKhalil and CAMeL wrappers, chooser, weak-radical recovery, scoring |
+| `src/arllm/tokenizer` | Word slots: reversible root split, routes |
+| `src/arllm/model` | Transformer backbone, slot LM, char baseline |
+| `src/arllm/generator`, `phonetics`, `rhythm` | WordSlot → word, pronunciation, arud (planned) |
+| `scripts/` | Download, analyzer scoring, slot building, training, comparisons |
+| `configs/` | Data splits and experiment configs |
 | `docs/adr/` | Architecture decision records |
-| `configs/` | One YAML per experiment |
-| `scripts/` | CLI scripts (download, checks, reports) |
+| `docs/design/` | Design proposals, e.g. the slot network |
+| `reports/` | Research reports, analyzer scores, M1 results and findings |
+| `data/licenses.yaml` | License registry for every data source |
 
 ## Rules
 
 - No data source is downloaded before it has an entry in `data/licenses.yaml`.
+- No corpus text, or anything derived from it, is committed.
 - Every deterministic component has unit tests, golden tests and a corpus round-trip report.
 - Every design choice gets an ADR in `docs/adr/`.
+- Every experiment is written up with its numbers, including the ones that did not work.
