@@ -405,3 +405,39 @@ Spelling the root helps generalization a little, but costs fit on roots the mode
 The two heads are complementary: the id head is strong on seen roots, the radical head on
 unseen pairs. Candidates for next: normalize the radical head over the root vocab (it now
 wastes mass on non-roots), or a product/mix of the id and radical heads.
+
+## E11: the id and radical root heads, mixed
+
+`--root-head both`: p(root) = σ(g)·p_id(root) + (1−σ(g))·p_rad(root), with g learned per
+word from the root head's input, trained on the mixed likelihood end to end. Same split,
+seed 0, 5000 steps ([e11_heldout.md](e11_heldout.md)):
+
+| Model | held-out pairs | other rare MORPH | all val |
+|---|---|---|---|
+| slot GRU (E6) | 2.253 | 1.819 | 1.327 |
+| slot GRU, radicals (E10) | 2.184 | 1.950 | 1.370 |
+| slot GRU, both | 2.261 | 1.819 | 1.331 |
+| slot tf + marginal (E6) | 2.203 | 1.822 | 1.288 |
+| slot tf + marginal, radicals (E10) | 2.215 | 1.841 | 1.296 |
+| slot tf + marginal, both | 2.196 | 1.820 | 1.285 |
+| char (E6) | 2.044 | 1.660 | 1.248 |
+
+**The mix collapsed onto the id head.** Mean weight on the id head and mean −log₂ p of the
+true root under each head (MORPH words, val):
+
+| Model | Words | weight on id | id head | radical head |
+|---|---|---|---|---|
+| GRU, both | held-out pairs | 1.000 | 11.2 bits | 28.0 bits |
+| GRU, both | other | 1.000 | 3.6 bits | 28.1 bits |
+| tf, both | held-out pairs | 1.000 | 11.0 bits | 20.8 bits |
+| tf, both | other | 1.000 | 8.1 bits | 21.9 bits |
+
+The id head learns faster, the gate moves to it early, and from then on the radical head
+gets almost no gradient (its share of the gradient is scaled by 1−σ(g) ≈ 0), so it never
+learns; it ends far worse than in E10, where it scored alone. The models are therefore E6
+again (GRU 2.261 vs 2.253, tf 2.196 vs 2.203: within noise).
+
+A mixture trained end to end lets the stronger component starve the other one. The fix is
+to train each head on its own loss (so the radical head becomes as good as in E10) and to
+learn the gate on top, with the heads' log-probs detached for the gate: the same idea as
+deleted interpolation, where the mixing weight is fitted separately from the components.
