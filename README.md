@@ -101,11 +101,23 @@ What we have learned so far:
 - Its deficit is generalization, not fit: train BPC is the same for both models.
 - Every gain so far came from the fallbacks (word memory, letter decoder), not from root and
   pattern.
-- **Held-out root–pattern pairs (E6):** on words built from root–pattern pairs never seen in
-  training, the char model wins (2.04 vs 2.20 BPC). Most of the slot model's extra cost is in
-  the root head, which predicts the root given the pattern and has memorized which roots go
-  with each pattern. Predicting the root without seeing the pattern (E7) helps on unseen
-  pairs (2.13) but costs more everywhere else; mixing the two is next.
+- **Held-out root–pattern pairs:** 1,863 pairs were removed from training (each root and
+  pattern still appears in other words), and the models are scored on the 9,043 val words
+  built from them. So far the char model wins:
+
+  | Run | Root head | Unseen pairs | All val |
+  |---|---|---|---|
+  | E6 | given the pattern (default) | 2.25 (letter decoder: 2.20) | 1.33 (1.29) |
+  | E7 | root first, then pattern | 2.22 | 1.33 |
+  | E7 | ignores the pattern | 2.13 | 1.52 |
+  | E8 | learned mix of both | 2.26 (letter decoder: 2.21) | 1.33 (1.29) |
+  | — | char model | **2.04** | **1.25** |
+
+  The root head given the pattern has memorized which roots go with each pattern, so a new
+  pair gets little probability. Ignoring the pattern helps new pairs but costs more
+  everywhere else. A learned mix trusts the conditional head on new pairs too, because in
+  training every pair it sees is a seen pair. Next: train the mix weight on a separate group
+  of pairs (deleted interpolation), or build roots from their radicals.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).
