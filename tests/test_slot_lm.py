@@ -45,7 +45,7 @@ def test_slot_lm_loss_is_finite_and_backprops() -> None:
 COMPONENTS = ("route", "pattern", "root", "prefix", "suffix", "memory", "sound")
 
 
-@pytest.mark.parametrize("order", ["pattern_root", "root_pattern"])
+@pytest.mark.parametrize("order", ["pattern_root", "root_pattern", "independent"])
 def test_per_slot_sums_to_total(order: str) -> None:
     model = SlotLM(
         SlotVocab(7, 5, 3, 4, 9, 20),
@@ -196,3 +196,25 @@ def test_transformer_speller() -> None:
     )
     assert torch.isfinite(out["nll"])
     out["nll"].backward()
+
+
+def test_independent_stems() -> None:
+    """With order="independent", neither stem head sees the other stem's target."""
+    b = toy_batch(b=1)
+    b["route"][:, -1] = Route.MORPH
+    for k in ("root", "pattern", "prefix", "suffix"):
+        b[k][:, -1] = 1
+    b["memory"][:, -1] = -1
+    torch.manual_seed(0)
+    model = SlotLM(
+        SlotVocab(7, 5, 3, 4, 9, 20),
+        BackboneConfig(32, 2, 2, max_len=16),
+        d_speller=16,
+        order="independent",
+    ).eval()
+    for first, second, n in (("root", "pattern", 7), ("pattern", "root", 5)):
+        alt = {k: v.clone() for k, v in b.items()}
+        alt[first][:, -1] = (b[first][:, -1] + 1) % n
+        with torch.no_grad():
+            o1, o2 = model(b), model(alt)
+        assert torch.allclose(o1[second], o2[second])

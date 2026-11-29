@@ -4,6 +4,8 @@ One backbone position per word. The next word is predicted by an in-slot chain:
 
     route → pattern → root → prefix → suffix      (MORPH, order="pattern_root")
     route → root → pattern → prefix → suffix      (MORPH, order="root_pattern")
+    route → {root, pattern} → prefix → suffix     (MORPH, order="independent": root and
+                                                   pattern each from the context alone)
     route → memory id                             (MEMORY)
     route → characters … <eow>                    (SOUND, small GRU speller)
     route = EOD                                   (end of document)
@@ -26,7 +28,7 @@ from arllm.model.backbone import Backbone, BackboneConfig, init_weights, softcap
 from arllm.tokenizer.slots import Route
 
 PARTS = ("root", "pattern", "prefix", "suffix")
-ORDERS = ("pattern_root", "root_pattern")
+ORDERS = ("pattern_root", "root_pattern", "independent")
 
 
 LETTERS = ("sound", "mean", "ngram")
@@ -200,9 +202,12 @@ class SlotLM(nn.Module):
         if self.order == "pattern_root":
             add("pattern", m, ce(self.head_pattern(hm), p))
             add("root", m, ce(self.head_root(self.norm_second(hm + cp)), r))
-        else:
+        elif self.order == "root_pattern":
             add("root", m, ce(self.head_root(hm), r))
             add("pattern", m, ce(self.head_pattern(self.norm_second(hm + cr)), p))
+        else:  # independent: an unseen pair costs only what its root and pattern cost
+            add("pattern", m, ce(self.head_pattern(hm), p))
+            add("root", m, ce(self.head_root(hm), r))
         add("prefix", m, ce(self.head_prefix(self.norm_prefix(hm + cpr)), a))
         add("suffix", m, ce(self.head_suffix(self.norm_suffix(hm + ca)), s))
         mem = route == Route.MEMORY
