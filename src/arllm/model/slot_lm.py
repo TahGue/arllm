@@ -12,6 +12,10 @@ One backbone position per word. The next word is predicted by an in-slot chain:
                         ``devpair`` (pairs set aside in train) give the conditional head no
                         gradient, so to it they look unseen; the mix weight also sees both
                         heads' entropies, a signal of how sure each one is.
+    With root_head="radicals" the root is written one radical at a time (small GRU from the
+    root head's input state, then <end>), like the letters of a word, so a root in a new
+    context shares what is learned about its letters. Mass on radical strings that are not
+    roots is wasted, so the root NLL stays an upper bound.
     route → memory id                             (MEMORY)
     route → characters … <eow>                    (SOUND, small GRU speller)
     route = EOD                                   (end of document)
@@ -56,6 +60,21 @@ class SlotVocab:
     chars: int  # sound units (PAD, EOW, 256 bytes, then characters)
 
 
+ROOT_HEADS = ("id", "radicals")
+MAX_RADICALS = 5  # longest root (4) + <end>
+
+
+def root_radical_table(roots: list[str]) -> torch.Tensor:
+    """Root id → radical ids (letters from 2, then <end> = 1, PAD = 0)."""
+    letters = sorted({c for r in roots for c in r})
+    ix = {c: i + 2 for i, c in enumerate(letters)}
+    out = torch.zeros(len(roots), MAX_RADICALS, dtype=torch.long)
+    for i, r in enumerate(roots):
+        ids = [*(ix[c] for c in r[: MAX_RADICALS - 1]), 1]
+        out[i, : len(ids)] = torch.tensor(ids)
+    return out
+
+
 def _emb(table: nn.Embedding, idx: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     """Embedding of idx, with -1 meaning "absent" (zero vector)."""
     present = idx >= 0
@@ -74,8 +93,13 @@ class SlotLM(nn.Module):
         marginal: bool = False,
         speller: str = "gru",
         sp_layers: int = 3,
+        root_head: str = "id",
+        root_radicals: torch.Tensor | None = None,
     ) -> None:
         super().__init__()
+        assert root_head in ROOT_HEADS, root_head
+        assert root_head == "id" or (root_radicals is not None and order == "pattern_root")
+        self.root_head = root_head
         assert speller in SPELLERS, speller
         self.speller = speller
         self.marginal = marginal
@@ -124,6 +148,14 @@ class SlotLM(nn.Module):
                 BackboneConfig(d_speller, sp_layers, max(1, d_speller // 64), max_len=MAX_LETTERS)
             )
         self.sp_out = nn.Linear(d_speller, vocab.chars, bias=False)
+        if root_head == "radicals":
+            assert root_radicals is not None
+            self.register_buffer("root_rad", root_radicals.clone())
+            n_rad = int(root_radicals.max()) + 1
+            self.rad_init = nn.Linear(d, d_speller)
+            self.rad_emb = nn.Embedding(n_rad, d_speller)
+            self.rad_gru = nn.GRU(d_speller, d_speller, batch_first=True)
+            self.head_rad = nn.Linear(d_speller, n_rad, bias=False)
         init_weights(self)
 
     # ---- input -------------------------------------------------------------------------
@@ -212,7 +244,9 @@ class SlotLM(nn.Module):
 
         if self.order == "pattern_root":
             add("pattern", m, ce(self.head_pattern(hm), p))
-            add("root", m, ce(self.head_root(self.norm_second(hm + cp)), r))
+            hc = self.norm_second(hm + cp)
+            root_nll = self.radical_nll(hc, r) if self.root_head == "radicals" else None
+            add("root", m, root_nll if root_nll is not None else ce(self.head_root(hc), r))
         elif self.order == "root_pattern":
             add("root", m, ce(self.head_root(hm), r))
             add("pattern", m, ce(self.head_pattern(self.norm_second(hm + cr)), p))
@@ -286,6 +320,19 @@ class SlotLM(nn.Module):
         ps = lr[s, int(Route.SOUND)] - self.spell_nll(h[s], tgt["sound"][s])
         via_sound = neg.index_put((s.nonzero().squeeze(1),), ps)
         return via_mem, via_sound
+
+    def radical_nll(self, h: torch.Tensor, root: torch.Tensor) -> torch.Tensor:
+        """NLL per word of the root written as radicals, then <end>."""
+        rad = cast(torch.Tensor, self.root_rad)[root]  # N×5
+        if h.shape[0] == 0:
+            return h.new_zeros(0, dtype=torch.float)
+        h0 = torch.tanh(self.rad_init(h)).unsqueeze(0)
+        bos = torch.ones_like(rad[:, :1])
+        x = self.rad_emb(torch.cat([bos, rad[:, :-1]], dim=1))
+        y, _ = self.rad_gru(x.to(h0.dtype), h0)
+        logits = softcap(self.head_rad(y).float(), self.cfg.softcap)
+        nll = F.cross_entropy(logits.transpose(1, 2), rad, ignore_index=0, reduction="none")
+        return nll.sum(1)
 
     def spell_nll(self, h: torch.Tensor, chars: torch.Tensor) -> torch.Tensor:
         """NLL per word of character sequences (each ends with EOW=1, then PAD=0)."""

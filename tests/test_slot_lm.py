@@ -5,7 +5,7 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from arllm.model.backbone import BackboneConfig  # noqa: E402
-from arllm.model.slot_lm import CharLM, SlotLM, SlotVocab  # noqa: E402
+from arllm.model.slot_lm import CharLM, SlotLM, SlotVocab, root_radical_table  # noqa: E402
 from arllm.tokenizer.slots import Route  # noqa: E402
 
 
@@ -274,3 +274,27 @@ def test_backoff_dev_pairs() -> None:
     b["devpair"][:] = 0
     model(b)["root"].backward()
     assert model.head_root.weight.grad is not None and model.head_root.weight.grad.any()
+
+
+def test_radical_root_head() -> None:
+    """root_head="radicals": the root is scored letter by letter; per-slot parts still add up."""
+    torch.manual_seed(0)
+    roots = ["كتب", "قول", "دحرج", "كتم", "علم", "عمل", "بحث"]
+    table = root_radical_table(roots)
+    assert table.shape == (7, 5) and (table[0, 3] == 1) and (table[2, 4] == 1)
+    model = SlotLM(
+        SlotVocab(7, 5, 3, 4, 9, 20),
+        BackboneConfig(32, 2, 2, max_len=16),
+        d_speller=16,
+        root_head="radicals",
+        root_radicals=table,
+    )
+    out = model(toy_batch(), per_slot=True)
+    assert torch.isfinite(out["nll"])
+    assert torch.allclose(out["per_slot"].sum(), out["nll"], atol=1e-4)
+    out["nll"].backward()
+    assert model.head_rad.weight.grad is not None and model.head_rad.weight.grad.any()
+    # Roots sharing letters share probability: over all radical strings the mass is <= 1.
+    h = torch.randn(1, 32)
+    total = sum(torch.exp(-model.radical_nll(h, torch.tensor([i]))) for i in range(7))
+    assert float(total.detach()) <= 1.0 + 1e-5

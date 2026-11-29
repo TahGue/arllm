@@ -25,13 +25,29 @@ import numpy as np
 import torch
 
 from arllm.model.backbone import BackboneConfig
-from arllm.model.slot_lm import LETTERS, ORDERS, PARTS, CharLM, SlotLM, SlotVocab, n_params
+from arllm.model.slot_lm import (
+    LETTERS,
+    ORDERS,
+    PARTS,
+    ROOT_HEADS,
+    CharLM,
+    SlotLM,
+    SlotVocab,
+    n_params,
+    root_radical_table,
+)
 from arllm.tokenizer.slots import Route
 
 DATA = Path("data/interim/slots")
 CHAR0, BYTE0 = 258, 2
 COLS = ("route", *PARTS, "memory")
 MAX_WORD = 96
+
+
+def radicals(data: Path) -> torch.Tensor:
+    """Radical table of the root vocabulary in a slot data folder."""
+    roots = json.loads((data / "vocab.json").read_text(encoding="utf-8"))["root"]
+    return root_radical_table(roots)
 
 
 class SlotData:
@@ -134,6 +150,7 @@ def main() -> int:
     ap.add_argument("--letters", choices=LETTERS, default="sound", help="letter input")
     ap.add_argument("--n-buckets", type=int, default=32768, help="n-gram hash buckets")
     ap.add_argument("--speller", choices=["gru", "tf"], default="gru", help="letter decoder")
+    ap.add_argument("--root-head", choices=ROOT_HEADS, default="id", help="root as id or radicals")
     ap.add_argument("--sp-layers", type=int, default=3, help="layers of the tf speller")
     ap.add_argument("--d-speller", type=int, default=256)
     ap.add_argument("--marginal", action="store_true", help="train on sum over derivations")
@@ -177,6 +194,8 @@ def main() -> int:
             speller=args.speller,
             sp_layers=args.sp_layers,
             d_speller=args.d_speller,
+            root_head=args.root_head,
+            root_radicals=radicals(Path(args.data)) if args.root_head == "radicals" else None,
         )
         train: SlotData | CharData = SlotData(Path(args.data) / "train.npz")
         val: SlotData | CharData = SlotData(Path(args.data) / "val.npz")
