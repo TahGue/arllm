@@ -21,6 +21,8 @@ One backbone position per word. The next word is predicted by an in-slot chain:
     radicals for new pairs. Trained end to end, the gate collapses onto the faster id head
     and the radical head starves (E11). root_head="split" scores the same mix, but each head
     is trained on its own loss and the gate on the mix with both heads' log-probs detached.
+    Words flagged ``devpair`` train only the gate (neither head learns them), so the gate
+    sees what a new pair looks like to both heads.
     route → memory id                             (MEMORY)
     route → characters … <eow>                    (SOUND, small GRU speller)
     route = EOD                                   (end of document)
@@ -265,7 +267,10 @@ class SlotLM(nn.Module):
                     gate = -torch.logaddexp(
                         F.logsigmoid(g) + lp_id.detach(), F.logsigmoid(-g) + lp_rad.detach()
                     )
-                    surr = gate - lp_id - lp_rad
+                    own = -(lp_id + lp_rad)
+                    if self.training and "devpair" in tgt:  # dev pairs train the gate only
+                        own = torch.where(tgt["devpair"][m].bool(), own.detach(), own)
+                    surr = gate + own
                     mixed = mixed.detach() - surr + surr.detach()
                 add("root", m, -mixed)
             else:

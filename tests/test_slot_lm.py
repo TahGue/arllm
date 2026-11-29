@@ -351,3 +351,30 @@ def test_split_root_heads() -> None:
     assert grads["split"] is not None and grads["both"] is not None
     # With gate 0.5 the end-to-end mix scales the radical gradient down; split does not.
     assert grads["split"].abs().sum() > grads["both"].abs().sum()
+
+
+def test_split_dev_pairs() -> None:
+    """root_head="split": dev-pair words train the gate but neither root head."""
+    torch.manual_seed(0)
+    model = SlotLM(
+        SlotVocab(7, 5, 3, 4, 9, 20),
+        BackboneConfig(32, 2, 2, max_len=16),
+        d_speller=16,
+        root_head="split",
+        root_radicals=root_radical_table(["كتب", "قول", "دحرج", "كتم", "علم", "عمل", "بحث"]),
+    )
+    b = toy_batch()
+    b["route"][:] = Route.MORPH
+    for k, n in (("root", 7), ("pattern", 5), ("prefix", 3), ("suffix", 4)):
+        b[k] = b[k].clamp(min=0) % n
+    b["memory"][:] = -1
+    b["devpair"] = torch.ones_like(b["route"])
+    model(b)["root"].backward()
+    for head in (model.head_root, model.head_rad):
+        assert head.weight.grad is None or not head.weight.grad.any()
+    assert model.head_mix.weight.grad is not None and model.head_mix.weight.grad.any()
+    model.zero_grad()
+    b["devpair"][:] = 0
+    model(b)["root"].backward()
+    for head in (model.head_root, model.head_rad):
+        assert head.weight.grad is not None and head.weight.grad.any()
