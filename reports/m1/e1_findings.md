@@ -665,3 +665,19 @@ By role (GRU, canonical derivation, bits per character):
 Next: seeds for the GRU result; keep the canonical route from starving under marginal training
 (train it on its own loss too, as E12 did for the root heads), so tf can use the spelled
 pattern.
+
+## E18: seeds for E17 (GRU)
+
+E17's GRU model retrained with seeds 1 and 2 ([e18_heldout_seeds.md](e18_heldout_seeds.md)).
+Mean over seeds 0–2, range in brackets:
+
+| Model | held-out pairs | other rare MORPH | all val |
+|---|---|---|---|
+| slot GRU (E6) | 2.257 (0.007) | 1.821 (0.005) | 1.330 (0.006) |
+| slot GRU, split root head (E12) | 2.210 (0.005) | 1.816 (0.006) | 1.329 (0.003) |
+| slot GRU, root first + spelled pattern (E17) | **2.090** (0.009) | 1.825 (0.002) | **1.322** (0.001) |
+| char (E6, seed 0) | 2.044 | 1.660 | 1.248 |
+
+**The E17 gain holds: −0.167 on held-out pairs** against a seed range under 0.01, and
+−0.008 on all val; other rare MORPH words are +0.004, within seed noise. The gap to the char
+model on held-out pairs is 0.046 (was 0.213).
