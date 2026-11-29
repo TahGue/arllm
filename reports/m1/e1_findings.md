@@ -374,3 +374,34 @@ it was not trained in. The char model predicts the same root one letter at a tim
 letter statistics across all roots. That is the case for **roots as radicals**: predict the
 root as a short sequence of its 3–4 consonants (or factor its id over radical positions),
 so an unseen pair gets the letter-level generalization that the char model has.
+
+## E10: roots written as radicals
+
+`--root-head radicals`: instead of picking the root as one id out of 3,835, a small GRU
+writes its consonants one at a time, then `<end>`, from the same input as the id head
+(context + pattern). Letter statistics are shared across all roots. The distribution is not
+normalized over the root vocabulary (mass can go to letter strings that are not roots), so
+its root cost is an upper bound. Same held-out split as E6, seed 0, 5000 steps
+([e10_heldout.md](e10_heldout.md)):
+
+| Model | held-out pairs | other rare MORPH | all val |
+|---|---|---|---|
+| slot GRU (E6) | 2.253 | 1.819 | 1.327 |
+| slot GRU, radicals | **2.184** | 1.950 | 1.370 |
+| slot tf + marginal (E6) | 2.203 | 1.822 | 1.288 |
+| slot tf + marginal, radicals | 2.215 | 1.841 | 1.296 |
+| char (E6) | 2.044 | 1.660 | 1.248 |
+
+- **GRU model: the first change that helps held-out pairs without giving it all back.**
+  −0.069 on held-out pairs, but +0.131 on other rare MORPH words and +0.043 on all val. The
+  same trade as the pattern-blind head of E7 (2.125 / 2.074 / 1.518), at about a third of
+  its cost on seen words.
+- **tf + marginal model: no gain.** The radical head is weaker than the id head on seen
+  words (canonical alone 3.98 vs 2.96 BPC on held-out pairs), so the model moves its mass to
+  the letter decoder (spelled share 0.37 → 0.76) and ends up where it started.
+- The gap to the char model on held-out pairs is still 0.14 BPC.
+
+Spelling the root helps generalization a little, but costs fit on roots the model has seen.
+The two heads are complementary: the id head is strong on seen roots, the radical head on
+unseen pairs. Candidates for next: normalize the radical head over the root vocab (it now
+wastes mass on non-roots), or a product/mix of the id and radical heads.
