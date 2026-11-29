@@ -120,6 +120,7 @@ What we have learned so far:
   | E15 | id and letter scores added per root, normalized | 2.29 (2.24) | 1.35 (1.30) |
   | E17 | root first, then the pattern spelled letter by letter | **2.09** (2.19) | 1.32 (1.29) |
   | E18 | E17 over 3 seeds (GRU) | **2.09** | 1.32 |
+  | E19 | E17 with the transformer letter decoder, plus a loss on the root-and-pattern route | **2.07** | 1.29 |
   | — | char model | **2.04** | **1.25** |
 
   The root head given the pattern has memorized which roots go with each pattern, so a new
@@ -148,8 +149,13 @@ What we have learned so far:
   the gap closed, at no cost elsewhere (one seed). The id pattern head had memorized which
   patterns each root takes. With the transformer letter decoder the gain is lost: marginal
   training moves the mass to spelling the whole word. Over three seeds (E18) the GRU gain
-  holds: 2.090 against 2.257 for E6, seed range under 0.01. Next: fix the transformer
-  letter decoder case.
+  holds: 2.090 against 2.257 for E6, seed range under 0.01.
+- **Fixing the transformer letter decoder (E19):** training stays on the summed probability,
+  but the root-and-pattern route's own loss is added to the gradient, so spelling can no
+  longer take all the mass. With the spelled pattern this gives 2.07 on unseen pairs, the
+  best slot result so far and 0.03 from the char model (one seed). All val costs +0.008,
+  because the word memory is used less. The extra loss alone, without the spelled pattern,
+  does not help (2.22 vs 2.20). Next: seeds and a smaller weight for the extra loss.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).

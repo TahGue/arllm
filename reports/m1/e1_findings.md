@@ -681,3 +681,31 @@ Mean over seeds 0–2, range in brackets:
 **The E17 gain holds: −0.167 on held-out pairs** against a seed range under 0.01, and
 −0.008 on all val; other rare MORPH words are +0.004, within seed noise. The gap to the char
 model on held-out pairs is 0.046 (was 0.213).
+
+## E19: canonical aux loss for the transformer letter decoder
+
+With the transformer letter decoder, marginal training lets the spelled route take most of the
+mass (E17: spelled share 0.70 on held-out pairs, canonical alone 4.04), so the root and
+pattern heads get little gradient. `--canon-aux 1.0` keeps the marginal NLL as the loss
+value and adds the canonical NLL to the gradient. One seed
+([e19_heldout.md](e19_heldout.md)):
+
+| Model | held-out pairs | other rare MORPH | all val | canonical share (held-out) | canonical alone (held-out) |
+|---|---|---|---|---|---|
+| slot tf (E6) | 2.203 | 1.822 | 1.288 | 0.63 | 2.959 |
+| slot tf + aux (E19 control) | 2.217 | 1.821 | 1.301 | 0.86 | 2.296 |
+| slot tf, root first + spelled pattern (E17) | 2.190 | 1.816 | **1.285** | 0.30 | 4.041 |
+| slot tf, root first + spelled pattern + aux (E19) | **2.073** | **1.814** | 1.293 | 0.87 | 2.148 |
+| slot GRU, root first + spelled pattern (E17) | 2.088 | 1.824 | 1.321 | 0.91 | 2.137 |
+| char (E6) | 2.044 | 1.660 | 1.248 | — | — |
+
+**The aux loss recovers the spelled-pattern gain with the transformer letter decoder:
+2.073 on held-out pairs (E17 tf: 2.190, E6 tf: 2.203), the best slot result so far, 0.029
+from the char model.** The canonical route takes back the mass (share 0.30 → 0.87) and its
+own cost on held-out pairs falls from 4.04 to 2.15, the same as the GRU model's. The cost
+is +0.008 on all val against E17 tf (1.293 vs 1.285): the aux loss also pulls mass away
+from the word memory (memory share on all words 0.28 → 0.05), where the transformer
+decoder had been using it. On the E6 setup the aux loss alone does not help (2.217 vs
+2.203, all val +0.013): the gain needs the spelled pattern head, which gives the canonical
+route something to generalize with. Next: seeds, and a smaller aux weight to win back the
+all-val cost.
