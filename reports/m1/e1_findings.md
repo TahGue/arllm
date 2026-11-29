@@ -311,3 +311,28 @@ distribution, p(root | pattern, ctx) = λ·p_cond + (1−λ)·p_ctx, with λ lea
 (classic back-off). Seen pairs keep the sharp conditional; unseen pairs fall back to the
 context-only root. The other open route is roots as radicals, so a root's probability
 shares parameters with roots that look like it.
+
+## E8: learned mix of the two root heads (held-out split, seed 0)
+
+`--order mix`: p(root) = λ·p(root | pattern, ctx) + (1−λ)·p(root | ctx), λ = σ(w·[ctx +
+pattern]) learned per word (`reports/m1/e8_heldout.md`, BPC):
+
+| Model | held-out pairs | other rare MORPH | all val |
+|---|---|---|---|
+| slot GRU, pattern → root (E6) | 2.253 | 1.819 | 1.327 |
+| slot GRU, independent (E7) | 2.125 | 2.074 | 1.518 |
+| slot GRU, mix | 2.258 | 1.820 | 1.329 |
+| slot tf + marginal (E6) | 2.203 | 1.822 | 1.288 |
+| slot tf + marginal, mix | 2.210 | 1.824 | 1.290 |
+| char | 2.044 | 1.660 | 1.248 |
+
+**No change: the mix learns to trust the conditional head everywhere.** Mean weight on
+the conditional head is 0.91 on held-out-pair words and 0.85 on other rooted words (GRU;
+tf: 0.88 and 0.89). The weight cannot tell an unseen pair from a seen one, because in
+training every pair it is scored on is a seen pair, and the conditional head is always the
+better choice there. A back-off weight has to be fitted on events the conditional model
+has not seen.
+
+Next, the classic fix (deleted interpolation, Jelinek–Mercer): set aside a second group of
+pairs in train whose words train only the mix weight (and the context-only head), never the
+conditional head. Then the weight sees, in training, what an unseen pair looks like.
