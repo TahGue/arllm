@@ -709,3 +709,19 @@ decoder had been using it. On the E6 setup the aux loss alone does not help (2.2
 2.203, all val +0.013): the gain needs the spelled pattern head, which gives the canonical
 route something to generalize with. Next: seeds, and a smaller aux weight to win back the
 all-val cost.
+
+## E20: seeds for E19 (transformer letter decoder)
+
+E19's root first + spelled pattern + aux model retrained with seeds 1 and 2
+([e20_heldout_seeds.md](e20_heldout_seeds.md)). Mean over seeds 0–2, range in brackets:
+
+| Model | held-out pairs | other rare MORPH | all val |
+|---|---|---|---|
+| slot tf (E6) | 2.202 (0.003) | 1.820 (0.004) | **1.285** (0.005) |
+| slot tf, root first + spelled pattern + aux (E19) | **2.070** (0.012) | **1.815** (0.006) | 1.289 (0.006) |
+| char (E6, seed 0) | 2.044 | 1.660 | 1.248 |
+
+**The E19 gain holds: −0.132 on held-out pairs** against a seed range of 0.012, and −0.005
+on other rare MORPH words. All val is +0.004, about the size of the seed range. The
+canonical share on held-out pairs is 0.87–0.88 for every seed. The gap to the char model on
+held-out pairs is 0.026 (E6 tf: 0.158).
