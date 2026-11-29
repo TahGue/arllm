@@ -163,6 +163,8 @@ def main() -> int:
     ap.add_argument("--sp-layers", type=int, default=3, help="layers of the tf speller")
     ap.add_argument("--d-speller", type=int, default=256)
     ap.add_argument("--marginal", action="store_true", help="train on sum over derivations")
+    ap.add_argument("--canon-aux", type=float, default=0.0, help="with --marginal: weight of "
+                    "the canonical NLL added to the gradient")  # fmt: skip
     ap.add_argument("--order", choices=ORDERS, default="pattern_root", help="MORPH chain order")
     ap.add_argument("--eval-every", type=int, default=500)
     ap.add_argument("--data", default=str(DATA), help="slot arrays folder (build_slots --out)")
@@ -200,6 +202,7 @@ def main() -> int:
             letters=args.letters,
             n_buckets=args.n_buckets,
             marginal=args.marginal,
+            canon_aux=args.canon_aux,
             speller=args.speller,
             sp_layers=args.sp_layers,
             d_speller=args.d_speller,

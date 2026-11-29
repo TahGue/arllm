@@ -141,6 +141,7 @@ class SlotLM(nn.Module):
         letters: str = "sound",
         n_buckets: int = 32768,
         marginal: bool = False,
+        canon_aux: float = 0.0,
         speller: str = "gru",
         sp_layers: int = 3,
         root_head: str = "id",
@@ -158,6 +159,7 @@ class SlotLM(nn.Module):
         assert speller in SPELLERS, speller
         self.speller = speller
         self.marginal = marginal
+        self.canon_aux = canon_aux
         assert order in ORDERS, order
         assert letters in LETTERS, letters
         self.letters = letters
@@ -392,8 +394,14 @@ class SlotLM(nn.Module):
             lp = torch.logsumexp(torch.stack([-per, via_mem, via_sound]), 0)
             out["marginal"] = -lp.sum()
             if self.marginal:  # train on the marginal likelihood (latent derivation)
+                canon = per
                 per = -lp
                 out["nll"] = out["marginal"]
+                if self.training and self.canon_aux > 0:
+                    # Value: the marginal NLL. Gradient adds the canonical NLL, so the
+                    # canonical route keeps learning even when spelling takes the mass.
+                    aux = self.canon_aux * canon.sum()
+                    out["nll"] = out["nll"] + aux - aux.detach()
             if per_slot:
                 out["per_marginal"] = -lp
         out["n_slots"] = torch.tensor(route.numel(), device=h.device)

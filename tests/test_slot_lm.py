@@ -445,3 +445,21 @@ def test_spelled_pattern_head() -> None:
     h = torch.randn(1, 32)
     total = sum(torch.exp(-model.pattern_nll(h, torch.tensor([i]))) for i in range(5))
     assert float(total.detach()) <= 1.0 + 1e-5
+
+
+def test_canonical_aux_loss() -> None:
+    """canon_aux: same marginal value, larger gradient on the canonical route's heads."""
+    vocab = SlotVocab(7, 5, 3, 4, 9, 20)
+    cfg = BackboneConfig(32, 2, 2, max_len=16)
+    b = toy_batch()
+    b["memory"] = torch.where(b["route"] == Route.SOUND, -1, b["memory"].clamp(min=0))
+    vals, grads = [], []
+    for aux in (0.0, 1.0):
+        torch.manual_seed(0)
+        model = SlotLM(vocab, cfg, d_speller=16, marginal=True, canon_aux=aux)
+        o = model(b)
+        o["nll"].backward()
+        vals.append(o["nll"].detach())
+        grads.append(model.head_pattern.weight.grad.abs().sum())
+    assert torch.allclose(vals[0], vals[1])
+    assert grads[1] > grads[0]

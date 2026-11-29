@@ -66,6 +66,7 @@ def load(name: str, vocab: dict[str, int]) -> tuple[torch.nn.Module, dict[str, o
             letters=a.get("letters", "sound"),
             n_buckets=a.get("n_buckets", 32768),
             marginal=a.get("marginal", False),
+            canon_aux=a.get("canon_aux", 0.0),
             speller=a.get("speller", "gru"),
             sp_layers=a.get("sp_layers", 3),
             d_speller=a.get("d_speller", 256),
