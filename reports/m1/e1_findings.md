@@ -441,3 +441,42 @@ A mixture trained end to end lets the stronger component starve the other one. T
 to train each head on its own loss (so the radical head becomes as good as in E10) and to
 learn the gate on top, with the heads' log-probs detached for the gate: the same idea as
 deleted interpolation, where the mixing weight is fitted separately from the components.
+
+## E12: the mix, with each head trained on its own loss
+
+`--root-head split`: the same mix as E11, but the id head and the radical head are each
+trained on their own NLL, and the gate is trained on the mixed NLL with both heads'
+log-probs detached. The scored value is still the exact mixed NLL. Same split, seed 0,
+5000 steps ([e12_heldout.md](e12_heldout.md)):
+
+| Model | held-out pairs | other rare MORPH | all val |
+|---|---|---|---|
+| slot GRU (E6) | 2.253 | 1.819 | 1.327 |
+| slot GRU, radicals (E10) | 2.184 | 1.950 | 1.370 |
+| slot GRU, split | 2.210 | 1.815 | 1.331 |
+| slot tf + marginal (E6) | 2.203 | 1.822 | 1.288 |
+| slot tf + marginal, radicals (E10) | 2.215 | 1.841 | 1.296 |
+| slot tf + marginal, split | **2.177** | **1.812** | **1.284** |
+| char (E6) | 2.044 | 1.660 | 1.248 |
+
+Mean weight on the id head and mean −log₂ p of the true root under each head (MORPH words):
+
+| Model | Words | weight on id | id head | radical head |
+|---|---|---|---|---|
+| GRU, split | held-out pairs | 0.88 | 11.1 bits | 10.2 bits |
+| GRU, split | other | 0.85 | 3.6 bits | 4.1 bits |
+| tf, split | held-out pairs | 0.96 | 10.7 bits | 10.6 bits |
+| tf, split | other | 0.96 | 7.9 bits | 9.2 bits |
+
+- **The first root-head change that helps held-out pairs at no cost elsewhere.** GRU −0.043
+  on held-out pairs with other words unchanged; tf −0.026 on held-out pairs and the best
+  slot model on all val so far (1.284). One seed only, so the gains are not yet shown to be
+  above seed noise.
+- Training each head on its own loss fixed the starvation: the radical head is now nearly as
+  good as the id head on seen roots and a bit better on new pairs (10.2 vs 11.1 bits).
+- **The gate cannot tell new pairs apart** (0.88 vs 0.85 on the id head; 0.96 everywhere for
+  tf), so the radical head's advantage on new pairs is mostly not used. Both heads are still
+  close to chance (11.9 bits) on these words; the char model's lead (0.13 BPC) remains.
+
+Next: fit the gate on set-aside dev pairs (as in E9), so it sees what a new pair looks like,
+and repeat the best runs over more seeds.

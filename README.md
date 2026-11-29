@@ -114,6 +114,7 @@ What we have learned so far:
   | E9 | mix trained on a second set of set-aside pairs | 2.25 (2.20) | 1.36 (1.29) |
   | E10 | root written letter by letter (radicals) | 2.18 (2.22) | 1.37 (1.30) |
   | E11 | learned mix of the id and radical heads | 2.26 (2.20) | 1.33 (1.29) |
+  | E12 | the same mix, each head trained on its own loss | 2.21 (2.18) | 1.33 (1.28) |
   | — | char model | **2.04** | **1.25** |
 
   The root head given the pattern has memorized which roots go with each pattern, so a new
@@ -124,8 +125,10 @@ What we have learned so far:
   with the GRU decoder), but it costs fit on seen roots (+0.04 on all val), and with the
   transformer letter decoder the gain disappears. The id head and the radical head are good at
   different words. Mixing the two heads end to end (E11) fails: the gate goes to the id head
-  early and the radical head, starved of gradient, never learns. Next: train each head on its
-  own loss and fit the mix weight on top.
+  early and the radical head, starved of gradient, never learns. Training each head on its
+  own loss (E12) fixes that and is the first change that helps unseen pairs at no cost
+  elsewhere (−0.04 GRU, −0.03 transformer decoder; one seed), but the mix weight cannot tell
+  new pairs apart. Next: fit it on set-aside dev pairs, and repeat over seeds.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).
