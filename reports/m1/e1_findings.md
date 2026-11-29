@@ -535,3 +535,42 @@ Mean over the three seeds, with the range (max − min):
   range); all val is unchanged. So the gain comes at no cost.
 - The gap to the char model on held-out pairs is still 0.14–0.17 BPC: E12 closes about a
   quarter of it for GRU and a seventh for tf.
+
+## E15: id and letter scores combined per root
+
+`--root-head product`: root logit = id logit + letter score, softmax over the 3,835 roots
+(exact NLL, no mass on non-roots). The letter score is a linear score, from the root head's
+input, for each radical at its position (including the length, via `<end>`) and for each
+adjacent radical pair. The letter score is also trained on its own (softmax of the letter
+score alone), as in E12. Same split, seed 0, 5000 steps ([e15_heldout.md](e15_heldout.md)):
+
+| Model | held-out pairs | other rare MORPH | all val |
+|---|---|---|---|
+| slot GRU (E6) | 2.253 | 1.819 | 1.327 |
+| slot GRU, split (E12) | **2.210** | 1.815 | 1.331 |
+| slot GRU, product | 2.289 | 1.835 | 1.347 |
+| slot tf + marginal (E6) | 2.203 | 1.822 | 1.288 |
+| slot tf + marginal, split (E12) | **2.177** | 1.812 | 1.284 |
+| slot tf + marginal, product | 2.237 | 1.827 | 1.300 |
+| char (E6) | 2.044 | 1.660 | 1.248 |
+
+**Worse than E6 everywhere.** Mean −log₂ p of the true root (MORPH words):
+
+| Model | Words | product | letter score alone | id logits alone |
+|---|---|---|---|---|
+| GRU, product | held-out pairs | 11.4 bits | 11.8 bits | 13.1 bits |
+| GRU, product | other | 3.6 bits | 4.2 bits | 13.2 bits |
+| tf, product | held-out pairs | 11.4 bits | 11.7 bits | 12.2 bits |
+| tf, product | other | 8.3 bits | 8.9 bits | 11.9 bits |
+
+The letter score does almost all the work on seen words (4.2 bits alone, vs 13 for the id
+logits), so it has become the root head, and it memorizes just as the id head did: two
+adjacent pairs pin down a trilateral root, so the position-and-pair features are a full root
+table in disguise. On held-out pairs it is worse than E12's small radical GRU (11.8 vs 10.2
+bits), which had less capacity to memorize. Letter features that generalize need to be
+coarser than the root itself (single radicals only, or letter classes), or to come from a
+model with less capacity.
+
+E12 stays the best root head (3 seeds, E14). On held-out pairs every root head tried so far
+(E6–E15) scores the true root at 10–11.5 bits against 11.9 for a uniform guess: the context
+barely constrains which root comes in a new pair, for any of them.

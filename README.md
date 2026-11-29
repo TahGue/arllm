@@ -117,6 +117,7 @@ What we have learned so far:
   | E12 | the same mix, each head trained on its own loss | 2.21 (2.18) | 1.33 (1.28) |
   | E13 | E12, with the mix weight fitted on set-aside pairs | 2.22 (2.20) | 1.36 (1.29) |
   | E14 | E12 over 3 seeds (E6 over 3 seeds: 2.26 (2.20)) | 2.21 (2.18) | 1.33 (1.28) |
+  | E15 | id and letter scores added per root, normalized | 2.29 (2.24) | 1.35 (1.30) |
   | — | char model | **2.04** | **1.25** |
 
   The root head given the pattern has memorized which roots go with each pattern, so a new
@@ -133,8 +134,9 @@ What we have learned so far:
   new pairs apart. Fitting it on set-aside pairs (E13) does not help either: the weight is
   set before the root is chosen, so it cannot know the pair is new. Over three seeds (E14)
   the E12 gain holds: −0.047 (GRU) and −0.021 (transformer decoder) on unseen pairs, with a
-  seed range under 0.01, and no cost elsewhere. Next: combine the two heads per root
-  (product, renormalized) instead of per word.
+  seed range under 0.01, and no cost elsewhere. Combining the heads per root (E15) is worse:
+  the letter-and-pair scores can pin down a whole root, so they memorize as the id head did.
+  Every root head so far scores the true root of a new pair at 10–11.5 bits (uniform: 11.9).
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).
