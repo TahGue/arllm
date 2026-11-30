@@ -32,6 +32,8 @@ One backbone position per word. The next word is predicted by an in-slot chain:
     character at a time (its letters, its marks, and digits for the root slots, then <end>)
     by a small GRU started from the context + root state, like the char model writes a stem
     after its root letters. Mass on strings that are not patterns is wasted (upper bound).
+    With suffix_head="spell" the suffix is written the same way (its letters and marks,
+    then <end>) from the context + root + pattern + prefix state. Also an upper bound.
     route → memory id                             (MEMORY)
     route → characters … <eow>                    (SOUND, small GRU speller)
     route = EOD                                   (end of document)
@@ -79,6 +81,7 @@ class SlotVocab:
 ROOT_HEADS = ("id", "radicals", "both", "split", "product")
 MAX_RADICALS = 5  # longest root (4) + <end>
 PATTERN_HEADS = ("id", "spell")
+SUFFIX_HEADS = ("id", "spell")
 MAX_PATTERN = 16  # longest pattern (15) + <end>
 
 
@@ -94,7 +97,7 @@ def root_radical_table(roots: list[str]) -> torch.Tensor:
 
 
 def pattern_char_table(patterns: list[str]) -> torch.Tensor:
-    """Pattern id → character ids (from 2, then <end> = 1, PAD = 0)."""
+    """Pattern (or suffix) id → character ids (from 2, then <end> = 1, PAD = 0)."""
     chars = sorted({c for p in patterns for c in p})
     ix = {c: i + 2 for i, c in enumerate(chars)}
     out = torch.zeros(len(patterns), MAX_PATTERN, dtype=torch.long)
@@ -148,6 +151,8 @@ class SlotLM(nn.Module):
         root_radicals: torch.Tensor | None = None,
         pattern_head: str = "id",
         pattern_chars: torch.Tensor | None = None,
+        suffix_head: str = "id",
+        suffix_chars: torch.Tensor | None = None,
     ) -> None:
         super().__init__()
         assert root_head in ROOT_HEADS, root_head
@@ -156,6 +161,9 @@ class SlotLM(nn.Module):
         assert pattern_head in PATTERN_HEADS, pattern_head
         assert pattern_head == "id" or (pattern_chars is not None and order == "root_pattern")
         self.pattern_head = pattern_head
+        assert suffix_head in SUFFIX_HEADS, suffix_head
+        assert suffix_head == "id" or suffix_chars is not None
+        self.suffix_head = suffix_head
         assert speller in SPELLERS, speller
         self.speller = speller
         self.marginal = marginal
@@ -215,6 +223,14 @@ class SlotLM(nn.Module):
             self.pat_emb = nn.Embedding(n_pc, d_speller)
             self.pat_gru = nn.GRU(d_speller, d_speller, batch_first=True)
             self.head_pat = nn.Linear(d_speller, n_pc, bias=False)
+        if suffix_head == "spell":
+            assert suffix_chars is not None
+            self.register_buffer("suf_chars", suffix_chars.clone())
+            n_sc = int(suffix_chars.max()) + 1
+            self.suf_init = nn.Linear(d, d_speller)
+            self.suf_emb = nn.Embedding(n_sc, d_speller)
+            self.suf_gru = nn.GRU(d_speller, d_speller, batch_first=True)
+            self.head_suf = nn.Linear(d_speller, n_sc, bias=False)
         if root_head == "product":
             assert root_radicals is not None
             n_rad = int(root_radicals.max()) + 1
@@ -381,7 +397,11 @@ class SlotLM(nn.Module):
             add("pattern", m, ce(self.head_pattern(hm), p))
             add("root", m, ce(self.head_root(hm), r))
         add("prefix", m, ce(self.head_prefix(self.norm_prefix(hm + cpr)), a))
-        add("suffix", m, ce(self.head_suffix(self.norm_suffix(hm + ca)), s))
+        hs = self.norm_suffix(hm + ca)
+        if self.suffix_head == "spell":
+            add("suffix", m, self.suffix_nll(hs, s))
+        else:
+            add("suffix", m, ce(self.head_suffix(hs), s))
         mem = route == Route.MEMORY
         add("memory", mem, ce(self.head_mem(h[mem]), tgt["memory"][mem]))
         snd = route == Route.SOUND
@@ -449,6 +469,11 @@ class SlotLM(nn.Module):
         """NLL per word of the pattern written character by character, then <end>."""
         seq = cast(torch.Tensor, self.pat_chars)[pattern]  # N×MAX_PATTERN
         return self._seq_nll(h, seq, self.pat_init, self.pat_emb, self.pat_gru, self.head_pat)
+
+    def suffix_nll(self, h: torch.Tensor, suffix: torch.Tensor) -> torch.Tensor:
+        """NLL per word of the suffix written character by character, then <end>."""
+        seq = cast(torch.Tensor, self.suf_chars)[suffix]  # N×MAX_PATTERN
+        return self._seq_nll(h, seq, self.suf_init, self.suf_emb, self.suf_gru, self.head_suf)
 
     def _seq_nll(
         self,

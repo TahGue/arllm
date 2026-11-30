@@ -43,7 +43,7 @@ from arllm.model.slot_lm import CharLM, SlotLM, SlotVocab
 from arllm.tokenizer.slots import Route
 
 sys.path.insert(0, str(Path(__file__).parent))
-from train_m1 import BYTE0, CHAR0, DATA, CharData, SlotData, pattern_chars, radicals
+from train_m1 import BYTE0, CHAR0, DATA, CharData, SlotData, pattern_chars, radicals, suffix_chars
 
 RUNS = Path("data/interim/runs")
 COMPS = ("route", "root", "pattern", "prefix", "suffix")
@@ -77,6 +77,10 @@ def load(name: str, vocab: dict[str, int]) -> tuple[torch.nn.Module, dict[str, o
             pattern_head=a.get("pattern_head", "id"),
             pattern_chars=pattern_chars(Path(a.get("data", str(DATA))))
             if a.get("pattern_head", "id") != "id"
+            else None,
+            suffix_head=a.get("suffix_head", "id"),
+            suffix_chars=suffix_chars(Path(a.get("data", str(DATA))))
+            if a.get("suffix_head", "id") != "id"
             else None,
         )
     else:

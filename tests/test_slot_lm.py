@@ -447,6 +447,29 @@ def test_spelled_pattern_head() -> None:
     assert float(total.detach()) <= 1.0 + 1e-5
 
 
+def test_spelled_suffix_head() -> None:
+    """suffix_head="spell": the suffix is written char by char; works with any order."""
+    torch.manual_seed(0)
+    table = pattern_char_table(["", "َ", "ُ", "َةُ"])
+    assert table[0, 0] == 1 and table[0, 1] == 0 and table[3, 3] == 1
+    model = SlotLM(
+        SlotVocab(7, 5, 3, 4, 9, 20),
+        BackboneConfig(32, 2, 2, max_len=16),
+        d_speller=16,
+        suffix_head="spell",
+        suffix_chars=table,
+    )
+    out = model(toy_batch(), per_slot=True)
+    assert torch.isfinite(out["nll"])
+    assert torch.allclose(out["per_slot"].sum(), out["nll"], atol=1e-4)
+    out["nll"].backward()
+    assert model.head_suf.weight.grad is not None and model.head_suf.weight.grad.any()
+    assert model.head_suffix.weight.grad is None or not model.head_suffix.weight.grad.any()
+    h = torch.randn(1, 32)
+    total = sum(torch.exp(-model.suffix_nll(h, torch.tensor([i]))) for i in range(4))
+    assert float(total.detach()) <= 1.0 + 1e-5
+
+
 def test_canonical_aux_loss() -> None:
     """canon_aux: same marginal value, larger gradient on the canonical route's heads."""
     vocab = SlotVocab(7, 5, 3, 4, 9, 20)
