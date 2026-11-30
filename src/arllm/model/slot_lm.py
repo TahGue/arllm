@@ -28,6 +28,8 @@ One backbone position per word. The next word is predicted by an in-slot chain:
     radicals), normalized over the root vocabulary, so the NLL is exact. The letter scores
     are also trained alone (softmax over roots of the letter scores only), so they stand on
     their own for roots the id head has not seen with this pattern.
+    The root heads also work with order="root_pattern" (root chosen first, from the context
+    alone). root_mlp adds a residual MLP before the root id table.
     With pattern_head="spell" (order="root_pattern" only) the pattern is written one
     character at a time (its letters, its marks, and digits for the root slots, then <end>)
     by a small GRU started from the context + root state, like the char model writes a stem
@@ -153,10 +155,13 @@ class SlotLM(nn.Module):
         pattern_chars: torch.Tensor | None = None,
         suffix_head: str = "id",
         suffix_chars: torch.Tensor | None = None,
+        root_mlp: bool = False,
     ) -> None:
         super().__init__()
         assert root_head in ROOT_HEADS, root_head
-        assert root_head == "id" or (root_radicals is not None and order == "pattern_root")
+        assert root_head == "id" or (
+            root_radicals is not None and order in ("pattern_root", "root_pattern")
+        )
         self.root_head = root_head
         assert pattern_head in PATTERN_HEADS, pattern_head
         assert pattern_head == "id" or (pattern_chars is not None and order == "root_pattern")
@@ -215,6 +220,11 @@ class SlotLM(nn.Module):
         self.sp_out = nn.Linear(d_speller, vocab.chars, bias=False)
         if root_head in ("both", "split"):
             self.head_mix = nn.Linear(d, 1, bias=False)
+        self.root_mlp: nn.Sequential | None = None
+        if root_mlp:  # a residual MLP before the root table: more depth for the root choice
+            self.root_mlp = nn.Sequential(nn.Linear(d, 2 * d), nn.SiLU(), nn.Linear(2 * d, d))
+            nn.init.zeros_(cast(nn.Linear, self.root_mlp[2]).weight)
+            nn.init.zeros_(cast(nn.Linear, self.root_mlp[2]).bias)
         if pattern_head == "spell":
             assert pattern_chars is not None
             self.register_buffer("pat_chars", pattern_chars.clone())
@@ -333,39 +343,13 @@ class SlotLM(nn.Module):
         def ce(logits: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
             return F.cross_entropy(softcap(logits.float(), cap), y, reduction="none")
 
+        dev = tgt["devpair"][m].bool() if self.training and "devpair" in tgt else None
         if self.order == "pattern_root":
             add("pattern", m, ce(self.head_pattern(hm), p))
             hc = self.norm_second(hm + cp)
-            if self.root_head == "radicals":
-                add("root", m, self.radical_nll(hc, r))
-            elif self.root_head == "product":
-                let = self.letter_logits(hc)
-                nll = ce(self.head_root(hc).float() + let, r)
-                if self.training:  # value: the product NLL; gradient adds letters alone
-                    alone = ce(let, r)
-                    nll = nll + alone - alone.detach()
-                add("root", m, nll)
-            elif self.root_head in ("both", "split"):
-                g = self.head_mix(hc).float().squeeze(-1)
-                lp_id = -ce(self.head_root(hc), r)
-                lp_rad = -self.radical_nll(hc, r)
-                mixed = torch.logaddexp(F.logsigmoid(g) + lp_id, F.logsigmoid(-g) + lp_rad)
-                if self.root_head == "split":
-                    # Value: the mixed NLL. Gradient: each head's own NLL, plus the mixed NLL
-                    # for the gate alone (heads detached).
-                    gate = -torch.logaddexp(
-                        F.logsigmoid(g) + lp_id.detach(), F.logsigmoid(-g) + lp_rad.detach()
-                    )
-                    own = -(lp_id + lp_rad)
-                    if self.training and "devpair" in tgt:  # dev pairs train the gate only
-                        own = torch.where(tgt["devpair"][m].bool(), own.detach(), own)
-                    surr = gate + own
-                    mixed = mixed.detach() - surr + surr.detach()
-                add("root", m, -mixed)
-            else:
-                add("root", m, ce(self.head_root(hc), r))
+            add("root", m, self.root_nll(hc, r, dev))
         elif self.order == "root_pattern":
-            add("root", m, ce(self.head_root(hm), r))
+            add("root", m, self.root_nll(hm, r, dev))
             hr = self.norm_second(hm + cr)
             if self.pattern_head == "spell":
                 add("pattern", m, self.pattern_nll(hr, p))
@@ -459,6 +443,44 @@ class SlotLM(nn.Module):
         pos = self.head_pos(h) @ a_pos.to(h.dtype)
         pair = self.head_pair(h) @ a_pair.to(h.dtype)
         return (pos + pair).float()
+
+    def root_nll(
+        self, h: torch.Tensor, r: torch.Tensor, dev: torch.Tensor | None = None
+    ) -> torch.Tensor:
+        """NLL per word of the root under the configured root head, from state h."""
+        cap = self.cfg.softcap
+
+        def ce(logits: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+            return F.cross_entropy(softcap(logits.float(), cap), y, reduction="none")
+
+        hi = h if self.root_mlp is None else h + self.root_mlp(h)
+        if self.root_head == "radicals":
+            return self.radical_nll(h, r)
+        if self.root_head == "product":
+            let = self.letter_logits(h)
+            nll = ce(self.head_root(hi).float() + let, r)
+            if self.training:  # value: the product NLL; gradient adds letters alone
+                alone = ce(let, r)
+                nll = nll + alone - alone.detach()
+            return nll
+        if self.root_head in ("both", "split"):
+            g = self.head_mix(h).float().squeeze(-1)
+            lp_id = -ce(self.head_root(hi), r)
+            lp_rad = -self.radical_nll(h, r)
+            mixed = torch.logaddexp(F.logsigmoid(g) + lp_id, F.logsigmoid(-g) + lp_rad)
+            if self.root_head == "split":
+                # Value: the mixed NLL. Gradient: each head's own NLL, plus the mixed NLL
+                # for the gate alone (heads detached).
+                gate = -torch.logaddexp(
+                    F.logsigmoid(g) + lp_id.detach(), F.logsigmoid(-g) + lp_rad.detach()
+                )
+                own = -(lp_id + lp_rad)
+                if dev is not None:  # dev pairs train the gate only
+                    own = torch.where(dev, own.detach(), own)
+                surr = gate + own
+                mixed = mixed.detach() - surr + surr.detach()
+            return -mixed
+        return ce(self.head_root(hi), r)
 
     def radical_nll(self, h: torch.Tensor, root: torch.Tensor) -> torch.Tensor:
         """NLL per word of the root written as radicals, then <end>."""

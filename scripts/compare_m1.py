@@ -78,6 +78,7 @@ def load(name: str, vocab: dict[str, int]) -> tuple[torch.nn.Module, dict[str, o
             pattern_chars=pattern_chars(Path(a.get("data", str(DATA))))
             if a.get("pattern_head", "id") != "id"
             else None,
+            root_mlp=a.get("root_mlp", False),
             suffix_head=a.get("suffix_head", "id"),
             suffix_chars=suffix_chars(Path(a.get("data", str(DATA))))
             if a.get("suffix_head", "id") != "id"

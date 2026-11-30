@@ -168,6 +168,7 @@ def main() -> int:
     ap.add_argument("--root-head", choices=ROOT_HEADS, default="id", help="root head")
     ap.add_argument("--pattern-head", choices=PATTERN_HEADS, default="id", help="pattern head")
     ap.add_argument("--suffix-head", choices=SUFFIX_HEADS, default="id", help="suffix head")
+    ap.add_argument("--root-mlp", action="store_true", help="MLP before the root table")
     ap.add_argument("--sp-layers", type=int, default=3, help="layers of the tf speller")
     ap.add_argument("--d-speller", type=int, default=256)
     ap.add_argument("--marginal", action="store_true", help="train on sum over derivations")
@@ -218,6 +219,7 @@ def main() -> int:
             root_radicals=radicals(Path(args.data)) if args.root_head != "id" else None,
             pattern_head=args.pattern_head,
             pattern_chars=pattern_chars(Path(args.data)) if args.pattern_head != "id" else None,
+            root_mlp=args.root_mlp,
             suffix_head=args.suffix_head,
             suffix_chars=suffix_chars(Path(args.data)) if args.suffix_head != "id" else None,
         )

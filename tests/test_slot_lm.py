@@ -470,6 +470,29 @@ def test_spelled_suffix_head() -> None:
     assert float(total.detach()) <= 1.0 + 1e-5
 
 
+def test_root_first_split_and_mlp() -> None:
+    """root_head="split" and root_mlp also work when the root is chosen first."""
+    torch.manual_seed(0)
+    rad = root_radical_table(["كتب", "علم", "درس", "قول", "ترجم", "فعل", "نصر"])
+    vocab = SlotVocab(7, 5, 3, 4, 9, 20)
+    cfg = BackboneConfig(32, 2, 2, max_len=16)
+    plain = SlotLM(vocab, cfg, d_speller=16, order="root_pattern")
+    mlp = SlotLM(vocab, cfg, d_speller=16, order="root_pattern", root_mlp=True)
+    mlp.load_state_dict(plain.state_dict(), strict=False)
+    b = toy_batch()
+    # The MLP starts at zero, so the model starts as the plain one.
+    assert torch.allclose(plain(b)["nll"], mlp(b)["nll"], atol=1e-4)
+    model = SlotLM(
+        vocab, cfg, d_speller=16, order="root_pattern", root_head="split",
+        root_radicals=rad, root_mlp=True,
+    )  # fmt: skip
+    out = model(b, per_slot=True)
+    assert torch.allclose(out["per_slot"].sum(), out["nll"], atol=1e-4)
+    out["nll"].backward()
+    assert model.head_rad.weight.grad.any() and model.head_root.weight.grad.any()
+    assert model.root_mlp[0].weight.grad is not None
+
+
 def test_canonical_aux_loss() -> None:
     """canon_aux: same marginal value, larger gradient on the canonical route's heads."""
     vocab = SlotVocab(7, 5, 3, 4, 9, 20)
