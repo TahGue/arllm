@@ -853,3 +853,30 @@ no overlap: slot 2.014–2.019, char 2.042–2.047. This is the generalization t
 plan (a root–pattern combination never seen in training) met for the first time. The char
 model keeps its lead on the rest: +0.115 for the slot model on other rare MORPH words and
 +0.016 on all val, both far outside the seed ranges.
+
+## E27: the root under root-first order
+
+Two changes to the root head of the E24 tf model, where the root is chosen first from the
+context alone: `--root-head split` (id table mixed with the radical speller, each trained
+on its own loss, as E12) and `--root-mlp` (a residual MLP before the id table). One seed
+([e27_heldout.md](e27_heldout.md), [e27_roles.md](e27_roles.md)):
+
+| Model | held-out pairs | other rare MORPH | all val | root cost (held-out / other) |
+|---|---|---|---|---|
+| E24 (seed 0; 3-seed range 0.005 / 0.006 / 0.002) | 2.016 | 1.780 | 1.263 | 1.021 / 0.914 |
+| + split root head | 2.010 | 1.784 | 1.270 | 1.004 / 0.906 |
+| + root MLP | 2.012 | **1.773** | **1.258** | 1.019 / 0.913 |
+| char (E6) | 2.044 | 1.660 | 1.248 | 1.165 / 0.853 |
+
+**Neither closes the root gap on seen pairs** (0.91 against 0.85 for the char model).
+- The split head lowers the root cost a little on both groups (−0.017 and −0.008) but
+  all val is +0.007, outside the seed range: the radical speller costs fit on common
+  words, as in E10.
+- The MLP leaves the root cost where it was (−0.001), so the root is not limited by the
+  depth of its head. It is −0.005 on all val and −0.007 on other rare MORPH words, through
+  small gains on pattern and suffix; that is 2–3 times the E24 seed range for all val and
+  needs seeds before it counts.
+
+So the root's extra cost on seen pairs is not a head problem. What the char model has and
+the slot model lacks at that point is the start of the pattern: it reads the prefix and the
+pattern's leading letters (the مَ of مَفْعُول) before the first radical.

@@ -127,6 +127,7 @@ What we have learned so far:
   | E22 | E21 over 3 seeds (weight 0.1: 2.06, 1.27) | **2.05** | **1.27** |
   | E24 | E21 with the suffix also spelled letter by letter (GRU: 2.05, 1.31) | **2.02** | **1.26** |
   | E25 | E24 over 3 seeds | **2.02** | **1.26** |
+  | E27 | E24 with a deeper root head (two root heads: 2.01, 1.27) | **2.01** | **1.26** |
   | E26 | char model over 3 seeds | 2.04 | **1.25** |
 
   The root head given the pattern has memorized which roots go with each pattern, so a new
@@ -183,6 +184,12 @@ What we have learned so far:
   vs 1.66). With three char seeds as well (E26) the result stands: 2.016 against
   2.044 on unseen pairs, ranges 0.005 each and no overlap. The char model keeps its lead
   on all val (1.248 vs 1.264).
+- **The root, chosen first (E27):** neither a second, letter-by-letter root head nor a
+  deeper root head lowers the root's cost on seen pairs (0.91 vs 0.85 BPC for the char
+  model). The second head costs fit on common words (all val +0.007). The deeper head
+  gives a small gain elsewhere (all val 1.258, one seed). The root's gap is not a head
+  problem: the char model reads the prefix and the pattern's first letters before the
+  root, and the slot model does not.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).
