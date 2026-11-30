@@ -766,3 +766,30 @@ more than the seed ranges. 0.1 and 0.3 are not separated: 0.010 apart on held-ou
 (ranges 0.019 and 0.008) and 0.002 on all val. 0.3 is the default from here on for its
 smaller spread. All val improves by 0.012 against E6, so the remaining gap to the char
 model is 0.025 on all val, and it sits in the other rare MORPH words (1.80 against 1.66).
+
+## E23: where the remaining gap is, by character role
+
+`eval_roles.py` on the best models ([e23_roles.md](e23_roles.md)). Slot rows are the
+canonical derivation alone, so the tf model's totals are above its summed score (1.896
+against 1.804 on other rare MORPH words; the letter decoder covers the rest). Slot minus
+char, bits per character; the char model's pattern is letters + marks, its counterpart of
+the route is the word boundary:
+
+| Group | Model | prefix | root | pattern | suffix | route | total |
+|---|---|---|---|---|---|---|---|
+| other rare MORPH | GRU, root first + spelled pattern (E17) | −0.018 | +0.066 | +0.008 | +0.090 | +0.041 | +0.188 |
+| other rare MORPH | tf, the same + aux 0.3 (E21) | −0.018 | +0.062 | +0.018 | +0.094 | +0.080 | +0.236 |
+| held-out pairs | GRU, root first + spelled pattern (E17) | −0.015 | −0.152 | +0.175 | +0.064 | +0.017 | +0.089 |
+| held-out pairs | tf, the same + aux 0.3 (E21) | −0.017 | −0.137 | +0.143 | +0.066 | +0.062 | +0.118 |
+
+- **On seen pairs the pattern gap is closed** (+0.01–0.02; it was +0.26 for E6 in E16). What
+  is left is the **suffix** (+0.09, the largest part), the **root** (+0.06: chosen first, it
+  no longer sees the pattern, while the char model reads the pattern's letters as it goes)
+  and the **route** (+0.04–0.08).
+- **On held-out pairs** the slot root is 0.14–0.15 cheaper than the char model's root
+  letters, and the pattern is still 0.14–0.18 dearer; the two cancel, which is why the
+  totals are level.
+- The suffix costs the slot model 0.28 on both groups against 0.19–0.21 for the char
+  model. It is still a flat id head, like the pattern head before E17.
+
+Next: spell the suffix letter by letter, as E17 did for the pattern.

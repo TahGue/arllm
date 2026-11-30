@@ -167,6 +167,11 @@ What we have learned so far:
   and 1.273 on all val (E6: 1.285). Weights 0.1 and 0.3 are within seed noise of each
   other. The remaining gap to the char model is in rare words on seen pairs (1.80 vs
   1.66).
+- **What is left (E23):** by character role, the pattern gap on seen pairs is closed (+0.01
+  BPC against the char model; it was +0.26). The rest of the gap on rare words is the suffix
+  (+0.09), the root (+0.06, now chosen before the pattern) and the route choice
+  (+0.04–0.08). On unseen pairs the slot root is 0.14 cheaper than the char model's and
+  the pattern 0.14 dearer. Next: spell the suffix letter by letter.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).
