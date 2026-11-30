@@ -837,3 +837,19 @@ all slot rows use the tf letter decoder:
 seed, so its own spread is not known. Against E6 the slot model is now −0.186 on held-out
 pairs and −0.021 on all val. The remaining gap to the char model is 0.016 on all val, and
 it is in the rare words on seen pairs (1.78 against 1.66).
+
+## E26: char model seeds
+
+The char model retrained with seeds 1 and 2, same settings as seed 0
+([e26_heldout_seeds.md](e26_heldout_seeds.md)). Mean over seeds 0–2, range in brackets:
+
+| Model | held-out pairs | other rare MORPH | all val |
+|---|---|---|---|
+| slot tf, root first + spelled pattern + spelled suffix, aux 0.3 (E24) | **2.016** (0.005) | 1.779 (0.006) | 1.264 (0.002) |
+| char | 2.044 (0.005) | **1.664** (0.008) | **1.248** (0.005) |
+
+**Seed against seed, the slot model is 0.028 below the char model on held-out pairs**, with
+no overlap: slot 2.014–2.019, char 2.042–2.047. This is the generalization target of the
+plan (a root–pattern combination never seen in training) met for the first time. The char
+model keeps its lead on the rest: +0.115 for the slot model on other rare MORPH words and
++0.016 on all val, both far outside the seed ranges.

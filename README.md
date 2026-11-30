@@ -103,7 +103,8 @@ What we have learned so far:
   pattern.
 - **Held-out root–pattern pairs:** 1,863 pairs were removed from training (each root and
   pattern still appears in other words), and the models are scored on the 9,043 val words
-  built from them. So far the char model wins:
+  built from them. The char model won until E24; the slot model now wins on unseen pairs
+  and still trails on all val:
 
   | Run | Root head | Unseen pairs | All val |
   |---|---|---|---|
@@ -126,7 +127,7 @@ What we have learned so far:
   | E22 | E21 over 3 seeds (weight 0.1: 2.06, 1.27) | **2.05** | **1.27** |
   | E24 | E21 with the suffix also spelled letter by letter (GRU: 2.05, 1.31) | **2.02** | **1.26** |
   | E25 | E24 over 3 seeds | **2.02** | **1.26** |
-  | — | char model | **2.04** | **1.25** |
+  | E26 | char model over 3 seeds | 2.04 | **1.25** |
 
   The root head given the pattern has memorized which roots go with each pattern, so a new
   pair gets little probability. Ignoring the pattern, mixing the two heads, or training the
@@ -179,7 +180,9 @@ What we have learned so far:
   model (2.044), and at 1.263 on all val (char: 1.248; E6: 1.288). Over three seeds (E25)
   it holds: 2.016 on unseen pairs (range 0.005, every seed below the char model's one
   seed) and 1.264 on all val. The gap that remains is in rare words on seen pairs (1.78
-  vs 1.66).
+  vs 1.66). With three char seeds as well (E26) the result stands: 2.016 against
+  2.044 on unseen pairs, ranges 0.005 each and no overlap. The char model keeps its lead
+  on all val (1.248 vs 1.264).
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).
