@@ -124,6 +124,7 @@ What we have learned so far:
   | E20 | E19 over 3 seeds (E6 with this decoder over 3 seeds: 2.20) | **2.07** | 1.29 |
   | E21 | E19 with the extra loss weighted 0.3 (0.1: 2.07, 1.28) | **2.05** | **1.28** |
   | E22 | E21 over 3 seeds (weight 0.1: 2.06, 1.27) | **2.05** | **1.27** |
+  | E24 | E21 with the suffix also spelled letter by letter (GRU: 2.05, 1.31) | **2.02** | **1.26** |
   | — | char model | **2.04** | **1.25** |
 
   The root head given the pattern has memorized which roots go with each pattern, so a new
@@ -171,7 +172,10 @@ What we have learned so far:
   BPC against the char model; it was +0.26). The rest of the gap on rare words is the suffix
   (+0.09), the root (+0.06, now chosen before the pattern) and the route choice
   (+0.04–0.08). On unseen pairs the slot root is 0.14 cheaper than the char model's and
-  the pattern 0.14 dearer. Next: spell the suffix letter by letter.
+  the pattern 0.14 dearer.
+- **Spelled suffix (E24):** writing the suffix letter by letter, like the pattern, helps
+  everywhere with both decoders. The best model is at 2.016 on unseen pairs, below the char
+  model (2.044), and at 1.263 on all val (char: 1.248; E6: 1.288). One seed. Next: seeds.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).

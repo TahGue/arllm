@@ -793,3 +793,27 @@ the route is the word boundary:
   model. It is still a flat id head, like the pattern head before E17.
 
 Next: spell the suffix letter by letter, as E17 did for the pattern.
+
+## E24: spelled suffix head
+
+`--suffix-head spell`: the suffix is written character by character (letters and marks,
+then `<end>`) by a small GRU from the context + root + pattern + prefix state, instead of
+picked from the 2,630-way table. Like the spelled pattern it is an upper bound. Added to
+the E17 GRU model and to the E21 tf model (aux 0.3). One seed
+([e24_heldout.md](e24_heldout.md), [e24_roles.md](e24_roles.md)):
+
+| Model | held-out pairs | other rare MORPH | all val | suffix cost (held-out / other) |
+|---|---|---|---|---|
+| GRU, root first + spelled pattern (E17) | 2.088 | 1.824 | 1.321 | 0.273 / 0.281 |
+| GRU, + spelled suffix (E24) | 2.048 | 1.797 | 1.310 | 0.234 / 0.250 |
+| tf, root first + spelled pattern, aux 0.3 (E21) | 2.051 | 1.804 | 1.275 | 0.275 / 0.285 |
+| tf, + spelled suffix (E24) | **2.016** | **1.780** | **1.263** | 0.237 / 0.257 |
+| char (E6) | 2.044 | 1.660 | 1.248 | 0.209 / 0.191 |
+
+**Spelling the suffix helps every group with both decoders: −0.035 to −0.040 on held-out
+pairs, −0.024 to −0.027 on other rare MORPH words, −0.011 to −0.012 on all val.** The tf
+model is at 2.016 on held-out pairs, 0.028 below the char model, more than the seed ranges
+seen so far (0.008–0.012; one seed here, one char seed). All val is 1.263, 0.015 from the
+char model (E6 tf: 1.288). By role only the suffix moved (−0.03 to −0.04); about a third of
+its gap to the char model is closed on seen pairs and more than half on held-out pairs.
+Root, pattern, prefix and route are unchanged.
