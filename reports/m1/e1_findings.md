@@ -725,3 +725,23 @@ E19's root first + spelled pattern + aux model retrained with seeds 1 and 2
 on other rare MORPH words. All val is +0.004, about the size of the seed range. The
 canonical share on held-out pairs is 0.87–0.88 for every seed. The gap to the char model on
 held-out pairs is 0.026 (E6 tf: 0.158).
+
+## E21: weight of the canonical aux loss
+
+E19's model (tf letter decoder, root first + spelled pattern) with `--canon-aux` 0.3 and
+0.1 instead of 1.0. One seed ([e21_heldout.md](e21_heldout.md)):
+
+| aux weight | held-out pairs | other rare MORPH | all val | canonical share (held-out) | memory share (all) |
+|---|---|---|---|---|---|
+| 0 (E17) | 2.190 | 1.816 | 1.285 | 0.30 | 0.28 |
+| 0.1 | 2.066 | **1.799** | **1.275** | 0.78 | 0.17 |
+| 0.3 | **2.051** | 1.804 | **1.275** | 0.83 | 0.11 |
+| 1.0 (E19) | 2.073 | 1.814 | 1.293 | 0.87 | 0.05 |
+| char (E6) | 2.044 | 1.660 | 1.248 | — | — |
+
+**A smaller weight is better everywhere.** At 0.3 the model is at 2.051 on held-out pairs,
+0.007 from the char model, and at 1.275 on all val, the best slot result so far (E6 tf:
+1.288) and −0.018 against weight 1.0. The all-val cost of E19 was the aux loss pulling mass
+off the word memory; at 0.1–0.3 the memory keeps a share of 0.11–0.17 and the canonical
+route still gets enough gradient. The differences between 0.1 and 0.3 are within the seed
+range of E20 (0.012 on held-out pairs), so the choice between them needs seeds.

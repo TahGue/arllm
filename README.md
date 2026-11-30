@@ -122,6 +122,7 @@ What we have learned so far:
   | E18 | E17 over 3 seeds (GRU) | **2.09** | 1.32 |
   | E19 | E17 with the transformer letter decoder, plus a loss on the root-and-pattern route | **2.07** | 1.29 |
   | E20 | E19 over 3 seeds (E6 with this decoder over 3 seeds: 2.20) | **2.07** | 1.29 |
+  | E21 | E19 with the extra loss weighted 0.3 (0.1: 2.07, 1.28) | **2.05** | **1.28** |
   | — | char model | **2.04** | **1.25** |
 
   The root head given the pattern has memorized which roots go with each pattern, so a new
@@ -157,8 +158,10 @@ What we have learned so far:
   best slot result so far and 0.03 from the char model (one seed). All val costs +0.008,
   because the word memory is used less. The extra loss alone, without the spelled pattern,
   does not help (2.22 vs 2.20). Over three seeds (E20) the gain holds: 2.070 against
-  2.202 for E6, seed range 0.012, and all val +0.004, within seed noise. Next: a smaller
-  weight for the extra loss.
+  2.202 for E6, seed range 0.012, and all val +0.004, within seed noise. A smaller weight (E21) is
+  better everywhere: at 0.3 the model reaches 2.05 on unseen pairs, 0.007 from the char
+  model, and 1.275 on all val, the best slot result so far (one seed). At weight 1.0 the
+  extra loss was starving the word memory. Next: seeds for 0.1 and 0.3.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).
