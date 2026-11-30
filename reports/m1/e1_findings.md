@@ -745,3 +745,24 @@ E19's model (tf letter decoder, root first + spelled pattern) with `--canon-aux`
 off the word memory; at 0.1–0.3 the memory keeps a share of 0.11–0.17 and the canonical
 route still gets enough gradient. The differences between 0.1 and 0.3 are within the seed
 range of E20 (0.012 on held-out pairs), so the choice between them needs seeds.
+
+## E22: seeds for the canonical aux weight
+
+E21's models retrained with seeds 1 and 2
+([e22_heldout_seeds.md](e22_heldout_seeds.md)). Mean over seeds 0–2, range in brackets;
+all rows use the tf letter decoder:
+
+| Model | held-out pairs | other rare MORPH | all val |
+|---|---|---|---|
+| E6 | 2.202 (0.003) | 1.820 (0.004) | 1.285 (0.005) |
+| root first + spelled pattern, aux 0.1 | 2.056 (0.019) | **1.799** (0.000) | **1.271** (0.009) |
+| root first + spelled pattern, aux 0.3 | **2.046** (0.008) | 1.803 (0.004) | 1.273 (0.005) |
+| root first + spelled pattern, aux 1.0 (E19) | 2.070 (0.012) | 1.815 (0.006) | 1.289 (0.006) |
+| char (E6, seed 0) | 2.044 | 1.660 | 1.248 |
+
+**At weight 0.3 the slot model matches the char model on held-out pairs: 2.046 against
+2.044** (one char seed), −0.156 against E6. Both small weights beat 1.0 on every group by
+more than the seed ranges. 0.1 and 0.3 are not separated: 0.010 apart on held-out pairs
+(ranges 0.019 and 0.008) and 0.002 on all val. 0.3 is the default from here on for its
+smaller spread. All val improves by 0.012 against E6, so the remaining gap to the char
+model is 0.025 on all val, and it sits in the other rare MORPH words (1.80 against 1.66).
