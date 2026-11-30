@@ -817,3 +817,23 @@ seen so far (0.008–0.012; one seed here, one char seed). All val is 1.263, 0.0
 char model (E6 tf: 1.288). By role only the suffix moved (−0.03 to −0.04); about a third of
 its gap to the char model is closed on seen pairs and more than half on held-out pairs.
 Root, pattern, prefix and route are unchanged.
+
+## E25: seeds for the spelled suffix head
+
+E24's tf model retrained with seeds 1 and 2
+([e25_heldout_seeds.md](e25_heldout_seeds.md)). Mean over seeds 0–2, range in brackets;
+all slot rows use the tf letter decoder:
+
+| Model | held-out pairs | other rare MORPH | all val |
+|---|---|---|---|
+| E6 | 2.202 (0.003) | 1.820 (0.004) | 1.285 (0.005) |
+| root first + spelled pattern, aux 0.3 (E21) | 2.046 (0.008) | 1.803 (0.004) | 1.273 (0.005) |
+| + spelled suffix (E24) | **2.016** (0.005) | **1.779** (0.006) | **1.264** (0.002) |
+| char (E6, seed 0) | 2.044 | 1.660 | 1.248 |
+
+**The E24 gain holds: −0.030 on held-out pairs, −0.024 on other rare MORPH words and
+−0.009 on all val**, each several times the seed range. Every seed of the slot model
+(2.014–2.019) is below the char model's 2.044 on held-out pairs; the char model has one
+seed, so its own spread is not known. Against E6 the slot model is now −0.186 on held-out
+pairs and −0.021 on all val. The remaining gap to the char model is 0.016 on all val, and
+it is in the rare words on seen pairs (1.78 against 1.66).

@@ -125,6 +125,7 @@ What we have learned so far:
   | E21 | E19 with the extra loss weighted 0.3 (0.1: 2.07, 1.28) | **2.05** | **1.28** |
   | E22 | E21 over 3 seeds (weight 0.1: 2.06, 1.27) | **2.05** | **1.27** |
   | E24 | E21 with the suffix also spelled letter by letter (GRU: 2.05, 1.31) | **2.02** | **1.26** |
+  | E25 | E24 over 3 seeds | **2.02** | **1.26** |
   | — | char model | **2.04** | **1.25** |
 
   The root head given the pattern has memorized which roots go with each pattern, so a new
@@ -175,7 +176,10 @@ What we have learned so far:
   the pattern 0.14 dearer.
 - **Spelled suffix (E24):** writing the suffix letter by letter, like the pattern, helps
   everywhere with both decoders. The best model is at 2.016 on unseen pairs, below the char
-  model (2.044), and at 1.263 on all val (char: 1.248; E6: 1.288). One seed. Next: seeds.
+  model (2.044), and at 1.263 on all val (char: 1.248; E6: 1.288). Over three seeds (E25)
+  it holds: 2.016 on unseen pairs (range 0.005, every seed below the char model's one
+  seed) and 1.264 on all val. The gap that remains is in rare words on seen pairs (1.78
+  vs 1.66).
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).
