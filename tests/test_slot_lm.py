@@ -536,3 +536,25 @@ def test_canonical_aux_loss() -> None:
         grads.append(model.head_pattern.weight.grad.abs().sum())
     assert torch.allclose(vals[0], vals[1])
     assert grads[1] > grads[0]
+
+
+def test_pattern_transforms_root() -> None:
+    """compose: the pattern acts on the root's input vector; at the start it is the identity."""
+    vocab = SlotVocab(7, 5, 3, 4, 9, 20)
+    cfg = BackboneConfig(32, 2, 2, max_len=16)
+    b = toy_batch()
+    for compose in ("film", "lowrank"):
+        torch.manual_seed(0)
+        base = SlotLM(vocab, cfg, d_speller=16)
+        torch.manual_seed(0)
+        model = SlotLM(vocab, cfg, d_speller=16, compose=compose)
+        model.load_state_dict(base.state_dict(), strict=False)
+        assert torch.allclose(model.embed(b), base.embed(b), atol=1e-6)
+        table = model.g_pattern if compose == "film" else model.u_pattern
+        torch.nn.init.normal_(table.weight, std=0.5)
+        morph = b["route"] == Route.MORPH
+        changed = (model.embed(b) - base.embed(b)).abs().sum(-1) > 1e-5
+        assert changed[morph].any() and not changed[~morph].any()
+        out = model(b)
+        out["nll"].backward()
+        assert table.weight.grad is not None and table.weight.grad.abs().sum() > 0

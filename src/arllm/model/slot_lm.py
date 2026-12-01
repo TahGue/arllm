@@ -69,6 +69,10 @@ LETTERS = ("sound", "mean", "ngram")
 (mean of letter embeddings), or every word through hashed letter n-grams."""
 NGRAMS = (1, 2, 3, 4)
 SPELLERS = ("gru", "tf")
+COMPOSE = ("add", "film", "lowrank")
+"""How a MORPH word's input vector joins root and pattern: their sum, or the pattern also
+acts on the root's vector, as a gain per dimension (film) or a low-rank matrix."""
+COMPOSE_RANK = 8
 MAX_LETTERS = 128  # longest spelled word (incl. EOW) the transformer speller accepts
 SPELL_CHUNK = 4096
 
@@ -159,6 +163,7 @@ class SlotLM(nn.Module):
         suffix_head: str = "id",
         suffix_chars: torch.Tensor | None = None,
         root_mlp: bool = False,
+        compose: str = "add",
     ) -> None:
         super().__init__()
         assert root_head in ROOT_HEADS, root_head
@@ -173,6 +178,8 @@ class SlotLM(nn.Module):
         assert suffix_head == "id" or suffix_chars is not None
         self.suffix_head = suffix_head
         assert speller in SPELLERS, speller
+        assert compose in COMPOSE, compose
+        self.compose = compose
         self.speller = speller
         self.marginal = marginal
         self.canon_aux = canon_aux
@@ -263,6 +270,16 @@ class SlotLM(nn.Module):
             self.rad_gru = nn.GRU(d_speller, d_speller, batch_first=True)
             self.head_rad = nn.Linear(d_speller, n_rad, bias=False)
         init_weights(self)
+        # The pattern as a transformation of the root's input vector. Both start as the
+        # identity, so the model starts as the additive one.
+        if compose == "film":
+            self.g_pattern = nn.Embedding(vocab.pattern, d)
+            nn.init.zeros_(self.g_pattern.weight)
+        elif compose == "lowrank":
+            self.u_pattern = nn.Embedding(vocab.pattern, COMPOSE_RANK * d)
+            self.v_pattern = nn.Embedding(vocab.pattern, COMPOSE_RANK * d)
+            nn.init.zeros_(self.u_pattern.weight)
+            nn.init.normal_(self.v_pattern.weight, std=d**-0.5)
 
     # ---- input -------------------------------------------------------------------------
     def embed(self, b: dict[str, torch.Tensor]) -> torch.Tensor:
@@ -271,6 +288,8 @@ class SlotLM(nn.Module):
         morph = (route == Route.MORPH).unsqueeze(-1)
         for k in PARTS:
             e, _ = _emb(cast(nn.Embedding, self.e_part[k]), b[k])
+            if k == "root" and self.compose != "add":
+                e = self.transform_root(e, b["pattern"])
             x = x + e * morph
         e, _ = _emb(self.e_mem, b["memory"])
         x = x + e
@@ -283,6 +302,20 @@ class SlotLM(nn.Module):
         if self.letters == "sound":  # M1: only spelled-out words show their letters
             pooled = pooled * (route == Route.SOUND).unsqueeze(-1)
         out: torch.Tensor = x + pooled
+        return out
+
+    def transform_root(self, e: torch.Tensor, pattern: torch.Tensor) -> torch.Tensor:
+        """The root's vector after its pattern acted on it (identity where there is none)."""
+        if self.compose == "film":
+            g, _ = _emb(self.g_pattern, pattern)
+            out: torch.Tensor = e * (1 + g)
+            return out
+        u, _ = _emb(self.u_pattern, pattern)
+        v, _ = _emb(self.v_pattern, pattern)
+        u = u.reshape(*u.shape[:-1], COMPOSE_RANK, -1)
+        v = v.reshape(*v.shape[:-1], COMPOSE_RANK, -1)
+        coef = (v * e.unsqueeze(-2)).sum(-1, keepdim=True)  # one number per rank
+        out = e + (u * coef).sum(-2)
         return out
 
     def ngram_pool(self, sound: torch.Tensor) -> torch.Tensor:
