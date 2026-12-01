@@ -132,6 +132,7 @@ What we have learned so far:
   | E27 | E24 with a deeper root head (two root heads: 2.01, 1.27) | **2.01** | **1.26** |
   | E28 | prefix first, then root, pattern, suffix (with the deeper root head: 2.00, 1.26) | **2.00** | **1.26** |
   | E29 | E28 with the deeper root head, over 3 seeds | **2.00** | 1.26 |
+  | E31 | E29 setup, the pattern also scales the root's input vector (one seed) | **2.00** | 1.26 |
   | E26 | char model over 3 seeds | 2.04 | **1.25** |
 
   The root head given the pattern has memorized which roots go with each pattern, so a new
@@ -202,6 +203,12 @@ What we have learned so far:
   (E29) the gain holds on every group: 2.003 on unseen pairs (char: 2.044), 1.757 on rare
   words on seen pairs (char: 1.664) and 1.257 on all val (char: 1.248), with no seed
   overlap against E24.
+- **Letting the pattern transform the root's input vector does not help (E31).** Instead of
+  adding root and pattern vectors, the pattern also acts on the root's vector: as a gain per
+  dimension (2.001 on unseen pairs, 1.753 on rare words on seen pairs, 1.255 all val) or as
+  a rank-8 matrix (2.013, 1.754, 1.259). The additive model's three seeds span 1.998–2.006,
+  1.755–1.759 and 1.256–1.258, so neither is a measurable gain. One seed each, input side
+  only.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).

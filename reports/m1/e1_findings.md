@@ -948,3 +948,38 @@ Val bits per character:
 on the full split goes from 0.038 to 0.019 (one char seed). The changes were found on
 held-out pairs, and they carry over to ordinary text. Train time is unchanged, 20–26
 minutes against 38 for the char model.
+
+## E31: the pattern as a transformation of the root's vector
+
+So far a root-and-pattern word enters the backbone as a sum: root vector + pattern vector
++ prefix vector + suffix vector. E31 lets the pattern also act on the root's vector
+(`--compose`), on the input side only:
+
+- `film`: a gain per dimension, root × (1 + g_pattern). +1.3M parameters.
+- `lowrank`: a rank-8 matrix per pattern, root + U_p V_pᵀ root. +21M parameters.
+
+Both start as the identity and keep the pattern's added vector. E28 setup with the root
+MLP, held-out split, one seed each ([e31_heldout.md](e31_heldout.md),
+[e31_roles.md](e31_roles.md)):
+
+| Model | Unseen pairs | Other rare MORPH | All val |
+|---|---|---|---|
+| additive (E29, seeds 0 / 1 / 2) | 2.004 / 1.998 / 2.006 | 1.757 / 1.759 / 1.755 | 1.258 / 1.256 / 1.257 |
+| film, seed 0 | 2.001 | 1.753 | 1.255 |
+| lowrank, seed 0 | 2.013 | 1.754 | 1.259 |
+| char (E26 mean) | 2.044 | 1.664 | 1.248 |
+
+**No measurable gain.** The gain per dimension is 0.001–0.002 below the best additive
+seed on two groups and inside the seed range on unseen pairs; that is too small to call
+with one seed. The low-rank matrix is 0.007 above the worst additive seed on unseen pairs
+and costs 21M parameters. By role the costs are the same to 0.003, except the pattern on
+unseen pairs with film (0.536 against 0.548).
+
+Reading: on the input side the backbone can already learn the interaction of root and
+pattern from their sum, through its own layers, so a transformation before the first
+layer adds little. The idea is not tested on the output side, where the pattern is chosen
+given the root and the root's vector is added to the context.
+
+Note on E27–E30: the root MLP's last layer was meant to start at zero, but the general
+weight initialisation runs afterwards and overwrites it (std 0.02). The numbers stand;
+the head just does not start as the identity.
