@@ -101,8 +101,8 @@ What we have learned so far:
   with the changes found on held-out pairs (E17–E28) the gap is 0.02 (E30: 1.212 and 1.214
   over two seeds, char 1.194).
 - Its deficit is generalization, not fit: train BPC is the same for both models.
-- Every gain so far came from the fallbacks (word memory, letter decoder), not from root and
-  pattern.
+- The first gains (E1–E5) came from the fallbacks (word memory, letter decoder). The later
+  ones (E17–E28) came from the root-and-pattern route itself.
 - **Held-out root–pattern pairs:** 1,863 pairs were removed from training (each root and
   pattern still appears in other words), and the models are scored on the 9,043 val words
   built from them. The char model won until E24; the slot model now wins on unseen pairs
