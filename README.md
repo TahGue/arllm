@@ -98,7 +98,8 @@ per character, lower is better:
 
 What we have learned so far:
 
-- The slot model trains 2–5× faster than the char model. It trailed it by 0.03–0.04 BPC;
+- The first slot models trained 2–5× faster than the char model; the best one now takes
+  20–29 minutes against 38. The slot model trailed the char model by 0.03–0.04 BPC;
   with the changes found on held-out pairs (E17–E28) the gap is 0.02 (E30: 1.212 and 1.214
   over two seeds, char 1.194), and with the root-on-context MLP it is 0.01 (E33: 1.204 and
   1.207).
