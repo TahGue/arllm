@@ -880,3 +880,36 @@ on its own loss, as E12) and `--root-mlp` (a residual MLP before the id table). 
 So the root's extra cost on seen pairs is not a head problem. What the char model has and
 the slot model lacks at that point is the start of the pattern: it reads the prefix and the
 pattern's leading letters (the مَ of مَفْعُول) before the first radical.
+
+## E28: prefix before the root
+
+`--order prefix_root_pattern`: route → prefix → root → pattern → suffix. The prefix is
+chosen from the context alone; the root and the spelled pattern both see it. On the E24 tf
+model, with and without the root MLP of E27. One seed
+([e28_heldout.md](e28_heldout.md), [e28_roles.md](e28_roles.md)):
+
+| Model | held-out pairs | other rare MORPH | all val |
+|---|---|---|---|
+| E24 (seed 0; 3-seed range 0.005 / 0.006 / 0.002) | 2.016 | 1.780 | 1.263 |
+| E24 + root MLP (E27) | 2.012 | 1.773 | 1.258 |
+| prefix first | **1.999** | 1.773 | 1.260 |
+| prefix first + root MLP | 2.004 | **1.757** | **1.258** |
+| char (E6) | 2.044 | 1.660 | 1.248 |
+
+Canonical cost by part on other rare MORPH words (char model: prefix 0.171, root 0.853,
+pattern 0.405, suffix 0.191):
+
+| Model | prefix | root | pattern | suffix |
+|---|---|---|---|---|
+| E24 | 0.153 | 0.914 | 0.426 | 0.257 |
+| prefix first | 0.201 | 0.902 | 0.380 | 0.252 |
+| prefix first + root MLP | 0.202 | 0.889 | 0.381 | 0.253 |
+
+- **The cost moves from the stem to the prefix and a little is saved.** The prefix is
+  +0.05 dearer without the root and pattern to lean on; the pattern is −0.045 (now below
+  the char model's 0.405 on seen pairs) and the root −0.012 to −0.025.
+- Net: −0.017 on held-out pairs and −0.007 on other rare MORPH words without the MLP;
+  −0.023 on other rare MORPH words with it, the largest move on that group since E24.
+  All val is −0.003 to −0.005, at the edge of the seed range.
+- The root still costs 0.89–0.90 against 0.85, and the prefix now 0.20 against 0.17: the
+  char model writes both more cheaply. One seed; the two variants are not separated.

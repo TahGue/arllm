@@ -128,6 +128,7 @@ What we have learned so far:
   | E24 | E21 with the suffix also spelled letter by letter (GRU: 2.05, 1.31) | **2.02** | **1.26** |
   | E25 | E24 over 3 seeds | **2.02** | **1.26** |
   | E27 | E24 with a deeper root head (two root heads: 2.01, 1.27) | **2.01** | **1.26** |
+  | E28 | prefix first, then root, pattern, suffix (with the deeper root head: 2.00, 1.26) | **2.00** | **1.26** |
   | E26 | char model over 3 seeds | 2.04 | **1.25** |
 
   The root head given the pattern has memorized which roots go with each pattern, so a new
@@ -190,6 +191,11 @@ What we have learned so far:
   gives a small gain elsewhere (all val 1.258, one seed). The root's gap is not a head
   problem: the char model reads the prefix and the pattern's first letters before the
   root, and the slot model does not.
+- **Prefix first (E28):** choosing the prefix before the root moves cost from the stem to
+  the prefix and saves a little: 2.00 on unseen pairs (E24: 2.016), and rare words on seen
+  pairs go from 1.78 to 1.76 with the deeper root head (char: 1.66). The pattern is now
+  cheaper than the char model's on seen pairs; the root (0.89 vs 0.85) and the prefix
+  (0.20 vs 0.17) are not. All val barely moves (1.258–1.260). One seed.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).
