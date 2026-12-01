@@ -983,3 +983,44 @@ given the root and the root's vector is added to the context.
 Note on E27–E30: the root MLP's last layer was meant to start at zero, but the general
 weight initialisation runs afterwards and overwrites it (std 0.02). The numbers stand;
 the head just does not start as the identity.
+
+## E32: the root as a transformation of the pattern head's input
+
+The output-side version of E31. The pattern is chosen after the root, from the context
+vector (with the prefix) plus the root's vector. E32 lets the chosen root also act on the
+context vector (`--compose-out`):
+
+- `film`: a gain per dimension, context × (1 + g_root) + root vector. +2.0M parameters.
+- `mlp`: context + root vector + MLP([context, root vector]). +1.6M parameters.
+
+Both start as the additive model. E28 setup with the root MLP, held-out split, one seed
+each ([e32_heldout.md](e32_heldout.md), [e32_roles.md](e32_roles.md)):
+
+| Model | Unseen pairs | Other rare MORPH | All val |
+|---|---|---|---|
+| additive (E29, seeds 0 / 1 / 2) | 2.004 / 1.998 / 2.006 | 1.757 / 1.759 / 1.755 | 1.258 / 1.256 / 1.257 |
+| film, seed 0 | 2.027 | 1.737 | 1.250 |
+| mlp, seed 0 | 2.017 | **1.724** | **1.249** |
+| char (E26 mean) | 2.044 | 1.664 | 1.248 |
+
+**A trade: seen pairs get cheaper, unseen pairs get dearer.** With the MLP, rare words on
+seen pairs drop by 0.033 and all val by 0.008, both far outside the additive seed range
+(0.004 and 0.002 wide); all val is now level with the char model (1.249 against 1.248).
+Unseen pairs rise by 0.011–0.019 (mlp) and 0.021–0.029 (film), also outside the seed
+range, but stay below the char model.
+
+By role the whole change is in the pattern (canonical route, bits per char):
+
+| Model | pattern, unseen pairs | pattern, seen pairs |
+|---|---|---|
+| additive (E28 seed 0) | 0.548 | 0.381 |
+| film | 0.576 | 0.355 |
+| mlp | 0.554 | **0.340** |
+| char (letters + marks) | 0.468 | 0.405 |
+
+Reading: a root-specific transformation lets the pattern head learn which patterns each
+root takes. That is real knowledge for pairs seen in training, and it is wrong for a pair
+never seen: the head has learned that this root does not take this pattern. The additive
+head could store less of that, so it was better on unseen pairs and worse on seen ones.
+The MLP is the better of the two on both sides. On ordinary text almost all words are on
+seen pairs, so the MLP should help on the full split; that is not measured yet. One seed.

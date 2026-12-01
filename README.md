@@ -133,6 +133,7 @@ What we have learned so far:
   | E28 | prefix first, then root, pattern, suffix (with the deeper root head: 2.00, 1.26) | **2.00** | **1.26** |
   | E29 | E28 with the deeper root head, over 3 seeds | **2.00** | 1.26 |
   | E31 | E29 setup, the pattern also scales the root's input vector (one seed) | **2.00** | 1.26 |
+  | E32 | E29 setup, an MLP over context and root before the pattern head (one seed) | 2.02 | **1.25** |
   | E26 | char model over 3 seeds | 2.04 | **1.25** |
 
   The root head given the pattern has memorized which roots go with each pattern, so a new
@@ -209,6 +210,13 @@ What we have learned so far:
   a rank-8 matrix (2.013, 1.754, 1.259). The additive model's three seeds span 1.998–2.006,
   1.755–1.759 and 1.256–1.258, so neither is a measurable gain. One seed each, input side
   only.
+- **Letting the root transform the pattern head's input trades unseen pairs for seen ones
+  (E32).** An MLP over the context and the chosen root, before the pattern is spelled, cuts
+  rare words on seen pairs from 1.757 to 1.724 and all val from 1.257 to 1.249, level with
+  the char model (1.248). Unseen pairs rise from 2.003 to 2.017, still below the char model
+  (2.044). The whole change is in the pattern cost: the head learns which patterns each root
+  takes, which helps on seen pairs and hurts on new ones. One seed; not yet run on the full
+  split.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).
