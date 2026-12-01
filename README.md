@@ -93,11 +93,13 @@ per character, lower is better:
 | Slot LM + weight decay 0.8 | 1.282 | 12 min |
 | + summed derivations in training | 1.250 | 12 min |
 | + transformer letter decoder | 1.227 | 21 min |
+| + prefix first, spelled pattern and suffix, deeper root head (E30) | 1.212 | 20 min |
 
 What we have learned so far:
 
-- The slot model trains 2–5× faster than the char model, but still trails it by 0.03–0.04
-  BPC.
+- The slot model trains 2–5× faster than the char model. It trailed it by 0.03–0.04 BPC;
+  with the changes found on held-out pairs (E17–E28) the gap is 0.02 (E30: 1.212 and 1.214
+  over two seeds, char 1.194).
 - Its deficit is generalization, not fit: train BPC is the same for both models.
 - Every gain so far came from the fallbacks (word memory, letter decoder), not from root and
   pattern.

@@ -931,3 +931,20 @@ MORPH words, −0.007 on all val**, with no overlap between the two models' seed
 group. Against the char model the slot model is now −0.041 on held-out pairs and +0.009
 on all val (E6 tf: +0.158 and +0.037). The gap that remains is the rare words on seen
 pairs, +0.093.
+
+## E30: the best slot model on the full split
+
+The E28 model (prefix first, spelled pattern and suffix, root MLP, tf letter decoder,
+marginal training with aux 0.3) trained on the full M1 split, where no pairs are held out.
+Val bits per character:
+
+| Model | seed 0 | seed 1 | mean |
+|---|---|---|---|
+| slot tf, marginal (E5, the previous best) | 1.227 | 1.237 | 1.232 |
+| slot, E28 setup (E30) | **1.212** | **1.214** | **1.213** |
+| char (R2) | 1.194 | — | — |
+
+**−0.019 against E5, with both new seeds below both old ones.** The gap to the char model
+on the full split goes from 0.038 to 0.019 (one char seed). The changes were found on
+held-out pairs, and they carry over to ordinary text. Train time is unchanged, 20–26
+minutes against 38 for the char model.
