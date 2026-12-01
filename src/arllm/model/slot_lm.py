@@ -73,6 +73,10 @@ COMPOSE = ("add", "film", "lowrank")
 """How a MORPH word's input vector joins root and pattern: their sum, or the pattern also
 acts on the root's vector, as a gain per dimension (film) or a low-rank matrix."""
 COMPOSE_RANK = 8
+COMPOSE_OUT = ("add", "film", "mlp")
+"""How the pattern head's input joins the context and the chosen root: their sum, or the
+root also acts on the context vector, as a gain per dimension (film) or through an MLP
+over both."""
 MAX_LETTERS = 128  # longest spelled word (incl. EOW) the transformer speller accepts
 SPELL_CHUNK = 4096
 
@@ -164,6 +168,7 @@ class SlotLM(nn.Module):
         suffix_chars: torch.Tensor | None = None,
         root_mlp: bool = False,
         compose: str = "add",
+        compose_out: str = "add",
     ) -> None:
         super().__init__()
         assert root_head in ROOT_HEADS, root_head
@@ -180,6 +185,9 @@ class SlotLM(nn.Module):
         assert speller in SPELLERS, speller
         assert compose in COMPOSE, compose
         self.compose = compose
+        assert compose_out in COMPOSE_OUT, compose_out
+        assert compose_out == "add" or order in ROOT_FIRST
+        self.compose_out = compose_out
         self.speller = speller
         self.marginal = marginal
         self.canon_aux = canon_aux
@@ -272,6 +280,13 @@ class SlotLM(nn.Module):
         init_weights(self)
         # The pattern as a transformation of the root's input vector. Both start as the
         # identity, so the model starts as the additive one.
+        if compose_out == "film":
+            self.g_root = nn.Embedding(vocab.root, d)
+            nn.init.zeros_(self.g_root.weight)
+        elif compose_out == "mlp":
+            self.out_mlp = nn.Sequential(nn.Linear(2 * d, 2 * d), nn.SiLU(), nn.Linear(2 * d, d))
+            nn.init.zeros_(cast(nn.Linear, self.out_mlp[2]).weight)
+            nn.init.zeros_(cast(nn.Linear, self.out_mlp[2]).bias)
         if compose == "film":
             self.g_pattern = nn.Embedding(vocab.pattern, d)
             nn.init.zeros_(self.g_pattern.weight)
@@ -388,7 +403,7 @@ class SlotLM(nn.Module):
             add("root", m, self.root_nll(hc, r, dev))
         elif self.order == "root_pattern":
             add("root", m, self.root_nll(hm, r, dev))
-            hr = self.norm_second(hm + cr)
+            hr = self.norm_second(self.root_on_context(hm, r, cr))
             if self.pattern_head == "spell":
                 add("pattern", m, self.pattern_nll(hr, p))
             else:
@@ -396,7 +411,7 @@ class SlotLM(nn.Module):
         elif self.order == "prefix_root_pattern":
             ca0 = self.c_prefix(a)
             add("root", m, self.root_nll(self.norm_first(hm + ca0), r, dev))
-            hr = self.norm_second(hm + ca0 + cr)
+            hr = self.norm_second(self.root_on_context(hm + ca0, r, cr))
             if self.pattern_head == "spell":
                 add("pattern", m, self.pattern_nll(hr, p))
             else:
@@ -458,6 +473,15 @@ class SlotLM(nn.Module):
         out["n_slots"] = torch.tensor(route.numel(), device=h.device)
         if per_slot:
             out["per_slot"] = per
+        return out
+
+    def root_on_context(self, h: torch.Tensor, r: torch.Tensor, cr: torch.Tensor) -> torch.Tensor:
+        """The pattern head's input: the context vector after the chosen root acted on it."""
+        if self.compose_out == "film":
+            h = h * (1 + self.g_root(r))
+        out: torch.Tensor = h + cr
+        if self.compose_out == "mlp":
+            out = out + self.out_mlp(torch.cat([h, cr], -1))
         return out
 
     def alt_logps(

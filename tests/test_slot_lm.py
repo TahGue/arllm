@@ -558,3 +558,27 @@ def test_pattern_transforms_root() -> None:
         out = model(b)
         out["nll"].backward()
         assert table.weight.grad is not None and table.weight.grad.abs().sum() > 0
+
+
+def test_root_transforms_context() -> None:
+    """compose_out: the chosen root acts on the pattern head's input; identity at the start."""
+    vocab = SlotVocab(7, 5, 3, 4, 9, 20)
+    cfg = BackboneConfig(32, 2, 2, max_len=16)
+    table = pattern_char_table(["1َ2َ3", "مَ1ْ2ُو3", "1َا2ِ3", "1ُ2ُو3", "اِسْتِ1ْ2َ3"])
+    kw = {"d_speller": 16, "order": "prefix_root_pattern", "pattern_head": "spell"}
+    b = toy_batch()
+    for compose_out in ("film", "mlp"):
+        torch.manual_seed(0)
+        base = SlotLM(vocab, cfg, pattern_chars=table, **kw)  # type: ignore[arg-type]
+        model = SlotLM(vocab, cfg, pattern_chars=table, compose_out=compose_out, **kw)  # type: ignore[arg-type]
+        model.load_state_dict(base.state_dict(), strict=False)
+        o0, o1 = base(b, per_slot=True), model(b, per_slot=True)
+        assert torch.allclose(o0["per_slot"], o1["per_slot"], atol=1e-3)
+        w = model.g_root.weight if compose_out == "film" else model.out_mlp[2].weight
+        torch.nn.init.normal_(w, std=0.5)
+        o2 = model(b, per_slot=True)
+        assert not torch.allclose(o0["per_pattern"], o2["per_pattern"], atol=1e-5)
+        for k in ("root", "prefix", "suffix"):
+            assert torch.allclose(o0[f"per_{k}"], o2[f"per_{k}"], atol=1e-5)
+        o2["nll"].backward()
+        assert w.grad is not None and w.grad.abs().sum() > 0

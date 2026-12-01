@@ -80,6 +80,7 @@ def load(name: str, vocab: dict[str, int]) -> tuple[torch.nn.Module, dict[str, o
             else None,
             root_mlp=a.get("root_mlp", False),
             compose=a.get("compose", "add"),
+            compose_out=a.get("compose_out", "add"),
             suffix_head=a.get("suffix_head", "id"),
             suffix_chars=suffix_chars(Path(a.get("data", str(DATA))))
             if a.get("suffix_head", "id") != "id"

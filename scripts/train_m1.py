@@ -27,6 +27,7 @@ import torch
 from arllm.model.backbone import BackboneConfig
 from arllm.model.slot_lm import (
     COMPOSE,
+    COMPOSE_OUT,
     LETTERS,
     ORDERS,
     PARTS,
@@ -171,6 +172,9 @@ def main() -> int:
     ap.add_argument("--suffix-head", choices=SUFFIX_HEADS, default="id", help="suffix head")
     ap.add_argument("--root-mlp", action="store_true", help="MLP before the root table")
     ap.add_argument("--compose", choices=COMPOSE, default="add", help="pattern acts on root")
+    ap.add_argument(
+        "--compose-out", choices=COMPOSE_OUT, default="add", help="root acts on context"
+    )
     ap.add_argument("--sp-layers", type=int, default=3, help="layers of the tf speller")
     ap.add_argument("--d-speller", type=int, default=256)
     ap.add_argument("--marginal", action="store_true", help="train on sum over derivations")
@@ -223,6 +227,7 @@ def main() -> int:
             pattern_chars=pattern_chars(Path(args.data)) if args.pattern_head != "id" else None,
             root_mlp=args.root_mlp,
             compose=args.compose,
+            compose_out=args.compose_out,
             suffix_head=args.suffix_head,
             suffix_chars=suffix_chars(Path(args.data)) if args.suffix_head != "id" else None,
         )
