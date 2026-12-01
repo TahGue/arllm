@@ -94,12 +94,14 @@ per character, lower is better:
 | + summed derivations in training | 1.250 | 12 min |
 | + transformer letter decoder | 1.227 | 21 min |
 | + prefix first, spelled pattern and suffix, deeper root head (E30) | 1.212 | 20 min |
+| + the chosen root reshapes the pattern step's input, through an MLP (E33) | 1.204 | 27 min |
 
 What we have learned so far:
 
 - The slot model trains 2–5× faster than the char model. It trailed it by 0.03–0.04 BPC;
   with the changes found on held-out pairs (E17–E28) the gap is 0.02 (E30: 1.212 and 1.214
-  over two seeds, char 1.194).
+  over two seeds, char 1.194), and with the root-on-context MLP it is 0.01 (E33: 1.204 and
+  1.207).
 - Its deficit is generalization, not fit: train BPC is the same for both models.
 - The first gains (E1–E5) came from the fallbacks (word memory, letter decoder). The later
   ones (E17–E28) came from the root-and-pattern route itself.
@@ -215,8 +217,8 @@ What we have learned so far:
   rare words on seen pairs from 1.757 to 1.724 and all val from 1.257 to 1.249, level with
   the char model (1.248). Unseen pairs rise from 2.003 to 2.017, still below the char model
   (2.044). The whole change is in the pattern cost: the head learns which patterns each root
-  takes, which helps on seen pairs and hurts on new ones. One seed; not yet run on the full
-  split.
+  takes, which helps on seen pairs and hurts on new ones. One seed. On the full split (E33)
+  it gives 1.204 and 1.207 against 1.212 and 1.214 without it.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).

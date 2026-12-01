@@ -1024,3 +1024,24 @@ never seen: the head has learned that this root does not take this pattern. The 
 head could store less of that, so it was better on unseen pairs and worse on seen ones.
 The MLP is the better of the two on both sides. On ordinary text almost all words are on
 seen pairs, so the MLP should help on the full split; that is not measured yet. One seed.
+
+## E33: the root-on-context MLP on the full split
+
+The E32 MLP (`--compose-out mlp`) added to the E30 model and trained on the full M1 split,
+where no pairs are held out. Val bits per character:
+
+| Model | seed 0 | seed 1 | mean |
+|---|---|---|---|
+| slot, E28 setup (E30) | 1.212 | 1.214 | 1.213 |
+| + MLP over context and root before the pattern head (E33) | **1.204** | **1.207** | **1.206** |
+| char (R2) | 1.194 | — | — |
+
+**−0.007 against E30, with both new seeds below both old ones.** The gain is in the
+pattern, as on the held-out split: its canonical cost falls from 0.154 to 0.137–0.138
+bits per char of all val text, and the root is unchanged (0.461 to 0.459). The gap to the
+char model goes from 0.019 to 0.012 (one char seed). Train time is 27–29 minutes against
+20–26 for E30 and 38 for the char model; the two E30 runs already differed by 6 minutes,
+so part of that is machine noise.
+
+The cost found in E32 remains: on root–pattern pairs never seen in training this model is
+0.01–0.02 worse than the additive one, while still better than the char model.
