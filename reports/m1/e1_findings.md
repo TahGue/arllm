@@ -913,3 +913,21 @@ pattern 0.405, suffix 0.191):
   All val is −0.003 to −0.005, at the edge of the seed range.
 - The root still costs 0.89–0.90 against 0.85, and the prefix now 0.20 against 0.17: the
   char model writes both more cheaply. One seed; the two variants are not separated.
+
+## E29: seeds for prefix first + root MLP
+
+E28's prefix first + root MLP model retrained with seeds 1 and 2
+([e29_heldout_seeds.md](e29_heldout_seeds.md)). Mean over seeds 0–2, range in brackets;
+slot rows use the tf letter decoder:
+
+| Model | held-out pairs | other rare MORPH | all val |
+|---|---|---|---|
+| E24 | 2.016 (0.005) | 1.779 (0.006) | 1.264 (0.002) |
+| prefix first + root MLP (E28) | **2.003** (0.008) | 1.757 (0.004) | 1.257 (0.002) |
+| char | 2.044 (0.005) | **1.664** (0.008) | **1.248** (0.005) |
+
+**The E28 gain holds on all three groups: −0.014 on held-out pairs, −0.022 on other rare
+MORPH words, −0.007 on all val**, with no overlap between the two models' seeds on any
+group. Against the char model the slot model is now −0.041 on held-out pairs and +0.009
+on all val (E6 tf: +0.158 and +0.037). The gap that remains is the rare words on seen
+pairs, +0.093.

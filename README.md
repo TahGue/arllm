@@ -129,6 +129,7 @@ What we have learned so far:
   | E25 | E24 over 3 seeds | **2.02** | **1.26** |
   | E27 | E24 with a deeper root head (two root heads: 2.01, 1.27) | **2.01** | **1.26** |
   | E28 | prefix first, then root, pattern, suffix (with the deeper root head: 2.00, 1.26) | **2.00** | **1.26** |
+  | E29 | E28 with the deeper root head, over 3 seeds | **2.00** | 1.26 |
   | E26 | char model over 3 seeds | 2.04 | **1.25** |
 
   The root head given the pattern has memorized which roots go with each pattern, so a new
@@ -195,7 +196,10 @@ What we have learned so far:
   the prefix and saves a little: 2.00 on unseen pairs (E24: 2.016), and rare words on seen
   pairs go from 1.78 to 1.76 with the deeper root head (char: 1.66). The pattern is now
   cheaper than the char model's on seen pairs; the root (0.89 vs 0.85) and the prefix
-  (0.20 vs 0.17) are not. All val barely moves (1.258–1.260). One seed.
+  (0.20 vs 0.17) are not. All val barely moves (1.258–1.260). One seed. Over three seeds
+  (E29) the gain holds on every group: 2.003 on unseen pairs (char: 2.044), 1.757 on rare
+  words on seen pairs (char: 1.664) and 1.257 on all val (char: 1.248), with no seed
+  overlap against E24.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).
