@@ -493,6 +493,33 @@ def test_root_first_split_and_mlp() -> None:
     assert model.root_mlp[0].weight.grad is not None
 
 
+def test_prefix_first_order() -> None:
+    """order="prefix_root_pattern": the prefix is chosen from the context alone."""
+    torch.manual_seed(0)
+    table = pattern_char_table(["1َ2َ3", "مَ1ْ2ُو3", "1َا2ِ3", "1ُ2ُو3", "اِسْتِ1ْ2َ3"])
+    model = SlotLM(
+        SlotVocab(7, 5, 3, 4, 9, 20),
+        BackboneConfig(32, 2, 2, max_len=16),
+        d_speller=16,
+        order="prefix_root_pattern",
+        pattern_head="spell",
+        pattern_chars=table,
+    )
+    b = toy_batch()
+    b["route"][:, -1] = Route.MORPH  # the last target word is a root-and-pattern word
+    for k, n in (("root", 7), ("pattern", 5), ("prefix", 3), ("suffix", 4)):
+        b[k][:, -1] = b[k][:, -1].clamp(min=0) % n
+    b["memory"][:, -1] = -1
+    out = model(b, per_slot=True)
+    assert torch.allclose(out["per_slot"].sum(), out["nll"], atol=1e-4)
+    # The prefix cost must not depend on the word's own root; the pattern cost must.
+    b2 = {k: v.clone() for k, v in b.items()}
+    b2["root"][:, -1] = (b["root"][:, -1] + 1) % 7
+    out2 = model(b2, per_slot=True)
+    assert torch.allclose(out["per_prefix"], out2["per_prefix"], atol=1e-5)
+    assert not torch.allclose(out["per_pattern"], out2["per_pattern"], atol=1e-5)
+
+
 def test_canonical_aux_loss() -> None:
     """canon_aux: same marginal value, larger gradient on the canonical route's heads."""
     vocab = SlotVocab(7, 5, 3, 4, 9, 20)

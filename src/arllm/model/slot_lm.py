@@ -4,6 +4,8 @@ One backbone position per word. The next word is predicted by an in-slot chain:
 
     route → pattern → root → prefix → suffix      (MORPH, order="pattern_root")
     route → root → pattern → prefix → suffix      (MORPH, order="root_pattern")
+    route → prefix → root → pattern → suffix      (MORPH, order="prefix_root_pattern": the
+                        root and the pattern see the prefix, as the char model does)
     route → {root, pattern} → prefix → suffix     (MORPH, order="independent": root and
                                                    pattern each from the context alone)
     route → pattern → root (mixed) → prefix → suffix  (MORPH, order="mix": the root is a
@@ -58,7 +60,8 @@ from arllm.model.backbone import Backbone, BackboneConfig, init_weights, softcap
 from arllm.tokenizer.slots import Route
 
 PARTS = ("root", "pattern", "prefix", "suffix")
-ORDERS = ("pattern_root", "root_pattern", "independent", "mix", "backoff")
+ORDERS = ("pattern_root", "root_pattern", "prefix_root_pattern", "independent", "mix", "backoff")
+ROOT_FIRST = ("root_pattern", "prefix_root_pattern")
 
 
 LETTERS = ("sound", "mean", "ngram")
@@ -160,11 +163,11 @@ class SlotLM(nn.Module):
         super().__init__()
         assert root_head in ROOT_HEADS, root_head
         assert root_head == "id" or (
-            root_radicals is not None and order in ("pattern_root", "root_pattern")
+            root_radicals is not None and order in ("pattern_root", *ROOT_FIRST)
         )
         self.root_head = root_head
         assert pattern_head in PATTERN_HEADS, pattern_head
-        assert pattern_head == "id" or (pattern_chars is not None and order == "root_pattern")
+        assert pattern_head == "id" or (pattern_chars is not None and order in ROOT_FIRST)
         self.pattern_head = pattern_head
         assert suffix_head in SUFFIX_HEADS, suffix_head
         assert suffix_head == "id" or suffix_chars is not None
@@ -203,6 +206,8 @@ class SlotLM(nn.Module):
         self.head_prefix = nn.Linear(d, vocab.prefix, bias=False)
         self.head_suffix = nn.Linear(d, vocab.suffix, bias=False)
         self.head_mem = nn.Linear(d, vocab.memory, bias=False)
+        if order == "prefix_root_pattern":  # normalizes the root head's input (ctx + prefix)
+            self.norm_first = nn.RMSNorm(d)
         if order in ("mix", "backoff"):  # context-only root head and the per-word mix weight
             self.head_root_ctx = nn.Linear(d, vocab.root, bias=False)
             self.head_mix = nn.Linear(d, 1, bias=False)
@@ -355,6 +360,14 @@ class SlotLM(nn.Module):
                 add("pattern", m, self.pattern_nll(hr, p))
             else:
                 add("pattern", m, ce(self.head_pattern(hr), p))
+        elif self.order == "prefix_root_pattern":
+            ca0 = self.c_prefix(a)
+            add("root", m, self.root_nll(self.norm_first(hm + ca0), r, dev))
+            hr = self.norm_second(hm + ca0 + cr)
+            if self.pattern_head == "spell":
+                add("pattern", m, self.pattern_nll(hr, p))
+            else:
+                add("pattern", m, ce(self.head_pattern(hr), p))
         elif self.order == "mix":
             add("pattern", m, ce(self.head_pattern(hm), p))
             hc = self.norm_second(hm + cp)
@@ -380,7 +393,8 @@ class SlotLM(nn.Module):
         else:  # independent: an unseen pair costs only what its root and pattern cost
             add("pattern", m, ce(self.head_pattern(hm), p))
             add("root", m, ce(self.head_root(hm), r))
-        add("prefix", m, ce(self.head_prefix(self.norm_prefix(hm + cpr)), a))
+        hp = hm if self.order == "prefix_root_pattern" else hm + cpr
+        add("prefix", m, ce(self.head_prefix(self.norm_prefix(hp)), a))
         hs = self.norm_suffix(hm + ca)
         if self.suffix_head == "spell":
             add("suffix", m, self.suffix_nll(hs, s))
