@@ -582,3 +582,29 @@ def test_root_transforms_context() -> None:
             assert torch.allclose(o0[f"per_{k}"], o2[f"per_{k}"], atol=1e-5)
         o2["nll"].backward()
         assert w.grad is not None and w.grad.abs().sum() > 0
+
+
+def test_root_hidden_from_out_mlp() -> None:
+    """out_drop: in training some words hide the root from the MLP; in eval none do."""
+    vocab = SlotVocab(7, 5, 3, 4, 9, 20)
+    cfg = BackboneConfig(32, 2, 2, max_len=16)
+    table = pattern_char_table(["1َ2َ3", "مَ1ْ2ُو3", "1َا2ِ3", "1ُ2ُو3", "اِسْتِ1ْ2َ3"])
+    torch.manual_seed(0)
+    model = SlotLM(
+        vocab,
+        cfg,
+        d_speller=16,
+        order="prefix_root_pattern",
+        pattern_head="spell",
+        pattern_chars=table,
+        compose_out="mlp",
+        out_drop=1.0,
+    )
+    torch.nn.init.normal_(model.out_mlp[2].weight, std=0.5)
+    h, r = torch.randn(6, 32), torch.arange(6)
+    cr = model.c_root(r)
+    model.train()
+    hidden = model.root_on_context(h, r, cr)
+    assert torch.allclose(hidden, h + cr + model.out_mlp(torch.cat([h, 0 * cr], -1)))
+    model.eval()
+    assert not torch.allclose(model.root_on_context(h, r, cr), hidden, atol=1e-4)

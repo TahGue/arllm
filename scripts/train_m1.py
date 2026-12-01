@@ -175,6 +175,12 @@ def main() -> int:
     ap.add_argument(
         "--compose-out", choices=COMPOSE_OUT, default="add", help="root acts on context"
     )
+    ap.add_argument(
+        "--out-drop",
+        type=float,
+        default=0.0,
+        help="share of words with the root hidden from the --compose-out mlp",
+    )
     ap.add_argument("--sp-layers", type=int, default=3, help="layers of the tf speller")
     ap.add_argument("--d-speller", type=int, default=256)
     ap.add_argument("--marginal", action="store_true", help="train on sum over derivations")
@@ -228,6 +234,7 @@ def main() -> int:
             root_mlp=args.root_mlp,
             compose=args.compose,
             compose_out=args.compose_out,
+            out_drop=args.out_drop,
             suffix_head=args.suffix_head,
             suffix_chars=suffix_chars(Path(args.data)) if args.suffix_head != "id" else None,
         )

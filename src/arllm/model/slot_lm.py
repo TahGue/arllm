@@ -169,6 +169,7 @@ class SlotLM(nn.Module):
         root_mlp: bool = False,
         compose: str = "add",
         compose_out: str = "add",
+        out_drop: float = 0.0,
     ) -> None:
         super().__init__()
         assert root_head in ROOT_HEADS, root_head
@@ -188,6 +189,8 @@ class SlotLM(nn.Module):
         assert compose_out in COMPOSE_OUT, compose_out
         assert compose_out == "add" or order in ROOT_FIRST
         self.compose_out = compose_out
+        assert out_drop == 0.0 or compose_out == "mlp"
+        self.out_drop = out_drop
         self.speller = speller
         self.marginal = marginal
         self.canon_aux = canon_aux
@@ -481,7 +484,13 @@ class SlotLM(nn.Module):
             h = h * (1 + self.g_root(r))
         out: torch.Tensor = h + cr
         if self.compose_out == "mlp":
-            out = out + self.out_mlp(torch.cat([h, cr], -1))
+            seen = cr
+            if self.training and self.out_drop > 0:
+                # Hide the root from the MLP on a share of words, so the pattern step
+                # keeps a path that does not depend on which root it is.
+                keep = torch.rand(cr.shape[0], 1, device=cr.device) >= self.out_drop
+                seen = cr * keep
+            out = out + self.out_mlp(torch.cat([h, seen], -1))
         return out
 
     def alt_logps(
