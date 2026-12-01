@@ -137,6 +137,7 @@ What we have learned so far:
   | E29 | E28 with the deeper root head, over 3 seeds | **2.00** | 1.26 |
   | E31 | E29 setup, the pattern also scales the root's input vector (one seed) | **2.00** | 1.26 |
   | E32 | E29 setup, an MLP over context and root before the pattern head (one seed) | 2.02 | **1.25** |
+  | E34 | E32 with the root hidden from the MLP on 20% of training words (one seed) | **2.00** | **1.25** |
   | E26 | char model over 3 seeds | 2.04 | **1.25** |
 
   The root head given the pattern has memorized which roots go with each pattern, so a new
@@ -220,6 +221,10 @@ What we have learned so far:
   (2.044). The whole change is in the pattern cost: the head learns which patterns each root
   takes, which helps on seen pairs and hurts on new ones. One seed. On the full split (E33)
   it gives 1.204 and 1.207 against 1.212 and 1.214 without it.
+- **Hiding the root from that MLP on 20% of training words removes the loss on unseen
+  pairs (E34).** Unseen pairs return to 2.005 (additive 2.003, MLP 2.017), rare words on
+  seen pairs stay at 1.732 (additive 1.757, MLP 1.724), and all val is 1.247 against 1.248
+  for the char model. Hiding it on 50% is no better. One seed; not yet run on the full split.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).

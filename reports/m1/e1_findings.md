@@ -1045,3 +1045,27 @@ so part of that is machine noise.
 
 The cost found in E32 remains: on root–pattern pairs never seen in training this model is
 0.01–0.02 worse than the additive one, while still better than the char model.
+
+## E34: hiding the root from the MLP on a share of training words
+
+E32's MLP made seen pairs cheaper and unseen pairs dearer. `--out-drop p` zeroes the
+root's vector in the MLP's input on a random share p of training words, so the MLP also
+learns a correction that does not depend on the root. At test time the root is always
+shown. Held-out split, one seed each ([e34_heldout.md](e34_heldout.md),
+[e34_roles.md](e34_roles.md)):
+
+| Model | Unseen pairs | Other rare MORPH | All val |
+|---|---|---|---|
+| additive (E29, seeds 0 / 1 / 2) | 2.004 / 1.998 / 2.006 | 1.757 / 1.759 / 1.755 | 1.258 / 1.256 / 1.257 |
+| MLP (E32) | 2.017 | **1.724** | 1.249 |
+| MLP, root hidden on 20% | 2.005 | 1.732 | **1.247** |
+| MLP, root hidden on 50% | 2.008 | 1.734 | 1.249 |
+| char (E26 mean) | 2.044 | 1.664 | 1.248 |
+
+**Hiding the root on 20% of words removes the loss on unseen pairs and keeps three
+quarters of the gain on seen ones.** Unseen pairs are back inside the additive seed range
+(2.005), rare words on seen pairs keep 0.025 of the 0.033 gain, and all val is 1.247, the
+first slot model at the char model's level on this split (1.248). 50% is no better than
+20% on any group. The pattern's canonical cost on unseen pairs is 0.546 (additive 0.548,
+MLP 0.554) and on seen pairs 0.347 (0.381, 0.340). One seed; the differences between 20%
+and E32 on all val (0.002) are inside seed noise.
