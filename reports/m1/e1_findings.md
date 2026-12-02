@@ -1140,3 +1140,44 @@ all measured against seed 0 and overstate it by about 0.007. The char model's se
 (0.012) is also much wider than the slot model's (0.000–0.003 between two seeds), so more
 char seeds move the comparison more than more slot seeds would. Each char run takes 38
 minutes.
+
+## E38: the best slot model on slot data rebuilt with the corrected analyzer
+
+A model check of 300 Tashkeela words (`reports/analyzer_scores/tashkeela_annotation_claude.md`)
+found analyzer errors that were then fixed: bare بن given the root بين, the word's
+diacritics ignored when choosing among AlKhalil's analyses, and a few rules around the
+chooser. The slot data was rebuilt with the corrected analyzer into `data/interim/slots_v2`
+(`build_slots.py --out data/interim/slots_v2`); the text, the split and the scored
+characters (1,523,998) are the same as in `data/interim/slots`, only the roots differ.
+
+What changed in the data: 2.3% of training words (465,954 of 20.1M) have another root. The
+largest changes are بين to بني on 196,304 words (بن), صلي to صلو on 74,863 (صلّى), صور to صير
+on 8,388 (صار) and سنو to سنن on 8,099. Roots go from 3,835 to 4,044, patterns from 2,594
+to 2,547, suffixes from 2,722 to 2,563. The share of val words on the root-and-pattern
+route goes from 49.07% to 48.55% (train: 55.06% in both).
+
+The E36 configuration, unchanged, trained on the new data (`--data data/interim/slots_v2`).
+Val bits per character:
+
+| Model | seed 0 | seed 1 | seed 2 | mean |
+|---|---|---|---|---|
+| slot, E36, old slot data | 1.205 | 1.205 | — | 1.205 |
+| slot, E38, rebuilt slot data | **1.202** | **1.203** | — | **1.202** |
+| char (R2, E37) | 1.194 | 1.206 | 1.203 | 1.201 |
+
+**−0.003 against E36, with both new seeds (1.2017, 1.2025) below both old ones (1.2046,
+1.2050).** The gain is in the root: its canonical cost falls from 0.461 and 0.460 to 0.453
+and 0.453 bits per char of all val text. Prefix (0.112 to 0.110), suffix (0.100 to 0.096)
+and route (0.121 to 0.119) fall a little; the word memory rises from 0.281–0.284 to
+0.290–0.292, as more val words go to it. The pattern is unchanged (0.138 to 0.137). Train
+time is 26 minutes for both seeds.
+
+Against the char model the mean gap is 0.001 (1.202 against 1.201), with both slot seeds
+inside the char seeds' range (1.194–1.206). As in E37, two slot seeds and three char seeds
+do not separate the models.
+
+What this does not show: the gain is measured on one configuration and two seeds, and the
+analyzer fixes were developed on a 300-word sample judged by a model, not by hand. The
+held-out split was rebuilt too (`data/interim/slots_e6_v2`: 1,861 held-out pairs, 8,722 val
+words, against 1,863 and 9,055), but its pairs are drawn from the new roots, so no model
+has been scored on it yet and the E6–E35 held-out numbers do not carry over to it.

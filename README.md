@@ -90,7 +90,9 @@ corpus text or anything derived from it is committed; it stays in `data/raw` and
   (CAMeL's root when AlKhalil has no analysis, one-letter words, a short list of fixed words
   and lemmas) raise QAC root accuracy from 95.12% to 95.30%; a fresh Tashkeela sample is
   needed to measure the analyzer there again. The M1 slot data up to E37 was
-  built before both fixes: about 1.0% of its training words are بن with the wrong root.
+  built before the fixes: about 1.0% of its training words are بن with the wrong root. E38
+  uses data rebuilt with them (`data/interim/slots_v2`), where 2.3% of training words have
+  another root.
 
 **Phase 1 prototype (M1):** the slot LM against a char-level model with the same backbone,
 both trained on 20M Tashkeela words (25M-parameter backbone, 5000 steps, RTX 4090). Val bits
@@ -106,6 +108,7 @@ per character, lower is better:
 | + prefix first, spelled pattern and suffix, deeper root head (E30) | 1.212 | 20 min |
 | + the chosen root reshapes the pattern step's input, through an MLP (E33) | 1.204 | 27 min |
 | + the root hidden from that MLP on 20% of training words (E36) | 1.205 | 20 min |
+| + slot data rebuilt with the corrected analyzer (E38) | 1.202 | 26 min |
 
 What we have learned so far:
 
@@ -116,7 +119,9 @@ What we have learned so far:
   1.207; E36, with the root hidden on 20% of training words: 1.205 and 1.205). Those gaps
   were against a single char run, which turned out to be the best of three (E37: 1.194,
   1.206, 1.203, mean 1.201). Against the mean the best slot model is 0.004 behind, inside
-  the char model's own seed spread of 0.012: the two are not separated on all text.
+  the char model's own seed spread of 0.012: the two are not separated on all text. With
+  the slot data rebuilt after the analyzer fixes (E38: 1.202 and 1.203, both below both E36
+  seeds) the slot mean is 0.001 from the char mean.
 - Its deficit is generalization, not fit: train BPC is the same for both models.
 - The first gains (E1–E5) came from the fallbacks (word memory, letter decoder). The later
   ones (E17–E28) came from the root-and-pattern route itself.
@@ -278,6 +283,10 @@ uv run --extra morph --extra train python scripts/build_slots.py
 ```powershell
 uv run --extra train python scripts/train_m1.py --model slot --wd 0.8 --speller tf --marginal
 ```
+
+`build_slots.py` now writes the corrected roots. The runs up to E37 used slot data built
+before the analyzer fixes; E38 used the same command with `--out data/interim/slots_v2`
+and trained with `--data data/interim/slots_v2`.
 
 ```powershell
 uv run --extra train python scripts/train_m1.py --model char --wd 0.8 --accum 3
