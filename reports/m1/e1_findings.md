@@ -1069,3 +1069,22 @@ first slot model at the char model's level on this split (1.248). 50% is no bett
 20% on any group. The pattern's canonical cost on unseen pairs is 0.546 (additive 0.548,
 MLP 0.554) and on seen pairs 0.347 (0.381, 0.340). One seed; the differences between 20%
 and E32 on all val (0.002) are inside seed noise.
+
+## E35: seeds for the MLP with the root hidden on 20% of words
+
+Seeds 1 and 2 of the E34 model, scored with seed 0 against the additive seeds and the
+char seeds ([e35_heldout_seeds.md](e35_heldout_seeds.md)):
+
+| Model | Unseen pairs | Other rare MORPH | All val |
+|---|---|---|---|
+| additive (E29), seeds 0 / 1 / 2 | 2.004 / 1.998 / 2.006 | 1.757 / 1.759 / 1.755 | 1.258 / 1.256 / 1.257 |
+| MLP, root hidden on 20%, seeds 0 / 1 / 2 | 2.005 / 2.007 / 2.012 | 1.732 / 1.735 / 1.731 | 1.247 / 1.249 / 1.250 |
+| char, seeds 0 / 1 / 2 | 2.044 / 2.042 / 2.047 | 1.660 / 1.665 / 1.668 | 1.248 / 1.246 / 1.251 |
+| means: additive / MLP 20% / char | 2.003 / 2.008 / 2.044 | 1.757 / 1.733 / 1.664 | 1.257 / 1.249 / 1.248 |
+
+**The gain on seen pairs holds; the loss on unseen pairs is reduced, not removed.** Rare
+words on seen pairs: −0.024, with no seed overlap. All val: −0.008, no overlap, and level
+with the char model (1.249 against 1.248, the seed ranges overlap). Unseen pairs: +0.005
+on the mean, with two of the three seeds above the additive range. E34's single seed
+(2.005) was the best of the three, so "removes the loss" was too strong. The slot model
+still beats the char model on unseen pairs by 0.036.
