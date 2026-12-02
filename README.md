@@ -80,7 +80,10 @@ corpus text or anything derived from it is committed; it stays in `data/raw` and
 - Document-level Tashkeela split (ADR-003).
 - Morphological analyzer (ADR-001): AlKhalil candidates + CAMeL context + a learned chooser
   reach about 95% root accuracy on the Quranic Arabic Corpus. A 300-word hand check on
-  Tashkeela is waiting for annotation.
+  Tashkeela is waiting for annotation. A first pass by Claude (a model check, not the hand
+  check) puts root accuracy there at 93.3%: 94.5% on classical text, 91.0% on modern; 90.4%
+  on words that have a root
+  ([report](reports/analyzer_scores/tashkeela_annotation_claude.md)).
 
 **Phase 1 prototype (M1):** the slot LM against a char-level model with the same backbone,
 both trained on 20M Tashkeela words (25M-parameter backbone, 5000 steps, RTX 4090). Val bits
