@@ -87,9 +87,11 @@ of the same size on Tashkeela, in bits per character (BPC, lower is better):
 
 - The char model is ahead on all text at equal steps; the slot model is ahead at equal
   training time and on root–pattern pairs it has never seen.
-- Not done yet: the 32k BPE baseline that the Phase 1 gate is defined against (MEGA_PLAN
-  §6), the held-out pair test on the rebuilt slot data, and a human check of the analyzer
-  on Tashkeela.
+- Subword baselines: a 32k BPE tokenizer, which the Phase 1 gate is defined against
+  (MEGA_PLAN §6), and a 32k MorphBPE tokenizer are built, with a subword model in the
+  training script. Their first runs are training; there are no numbers yet.
+- Not done yet: the held-out pair test on the rebuilt slot data (running), and a human
+  check of the analyzer on Tashkeela.
 
 **Phase 0 (rule engine and tokenizer):** in progress.
 
@@ -284,6 +286,24 @@ compares directly. See
 [docs/design/exploration.md](docs/design/exploration.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).
 
+## Related work
+
+- **MorphBPE** (Asgari et al., arXiv 2502.00894): BPE whose merges never cross a morpheme
+  boundary. Used here as a baseline, with this project's own prefix | stem | suffix split
+  in place of the paper's segmenters, so it is the paper's algorithm and not its tokenizer.
+  The paper states that the method is under a US provisional patent application.
+- **Semitic Root Encoding** (Hatch and Richardson, ArabicNLP 2025): a root token and a
+  template token per stem, tested on machine translation. The nearest design to the slot.
+- **SPLINTER** (Gazit et al., arXiv 2503.14433): rearranges Hebrew, Arabic and Malay words
+  so the root letters sit together before subword tokenization.
+- **Factored language models for Arabic** (speech recognition, about 2003–2010): words as
+  bundles of root, pattern and affix features, before neural models.
+- **Morphemes Without Borders** (Alakeel et al., arXiv 2603.15773): finds that a
+  tokenizer's fit to root-and-pattern morphology does not predict how well an LLM generates
+  morphology. Evidence against the bet above.
+
+These were found by web search and read as summaries, not in full.
+
 ## Setup
 
 Windows or Linux, Python managed by [uv](https://docs.astral.sh/uv/).
@@ -332,6 +352,21 @@ uv run --extra train python scripts/train_m1.py --model char --wd 0.8 --accum 3
 uv run --extra train python scripts/compare_m1.py --slot m1_slot_s0 --char m1_char_s0
 ```
 
+For the subword baselines, tokenize the same text with BPE or MorphBPE and train the
+subword model on it:
+
+```powershell
+uv run --extra train python scripts/build_bpe.py --out data/interim/bpe/bpe32k
+```
+
+```powershell
+uv run --extra train python scripts/build_bpe.py --morph --out data/interim/bpe/morph32k
+```
+
+```powershell
+uv run --extra train python scripts/train_m1.py --model bpe --tokens data/interim/bpe/bpe32k --data data/interim/slots_v2 --steps 5000 --wd 0.8
+```
+
 For the held-out pair test, build a separate split with `build_slots.py --out
 data/interim/slots_e6 --holdout 0.2`, train with `--data data/interim/slots_e6`, and score
 with `scripts/eval_heldout.py`; `scripts/eval_roles.py` splits the cost by character role. Checkpoints go to `data/interim/runs/`; metrics (numbers
@@ -344,11 +379,11 @@ only) go to `reports/m1/`.
 | `src/arllm/normalize` | Unicode cleanup, tatweel removal, diacritic ordering, Uthmani mode |
 | `src/arllm/data` | Tashkeela and QAC readers, Buckwalter, license registry |
 | `src/arllm/morph` | AlKhalil and CAMeL wrappers, chooser, weak-radical recovery, scoring |
-| `src/arllm/tokenizer` | Word slots: reversible root split, routes |
+| `src/arllm/tokenizer` | Word slots: reversible root split, routes; BPE and MorphBPE for the baselines |
 | `src/arllm/model` | Transformer backbone, slot LM, char baseline |
 | `src/arllm/explore` | Discovery trees from run records, replay, exploration policies |
 | `src/arllm/generator`, `phonetics`, `rhythm` | WordSlot → word, pronunciation, arud (planned) |
-| `scripts/` | Download, analyzer scoring, slot building, training, comparisons |
+| `scripts/` | Download, analyzer scoring, slot and subword building, training, comparisons |
 | `configs/` | Data splits, experiment configs, exploration policy state and candidates |
 | `docs/adr/` | Architecture decision records |
 | `docs/design/` | Design proposals, e.g. the slot network |
