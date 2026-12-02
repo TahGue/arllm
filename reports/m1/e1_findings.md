@@ -1276,3 +1276,59 @@ costs the slot model 0.69 bits per char on those words (1.32 to 2.02) and the ch
 
 What this does not show: one seed per model. On the old split the seed ranges on unseen
 pairs were 0.005–0.007 for both models, a tenth of this gap, but that was other data.
+
+## E42: subword baselines, BPE and MorphBPE at 32k tokens
+
+The Phase 1 gate (MEGA_PLAN §6) is against a 32k BPE model; until now the only baseline was
+the char model. Two tokenizers were trained on the train words of the full split
+(`scripts/build_bpe.py`, `src/arllm/tokenizer/bpe.py`), both with 32,000 tokens:
+
+- **BPE**: merges learned over whole words.
+- **MorphBPE** (Asgari et al., arXiv 2502.00894): the same algorithm, but merges are
+  learned inside morphemes only; encoding applies the merges to the whole word with no
+  segmenter. The morphemes here are this project's own prefix | stem | suffix split of
+  the words on the root-and-pattern route (55% of train words; 6.6M of them in two parts,
+  4.2M in three); every other word is one morpheme. The paper segments with Farasa and
+  treebank data, which have no entry in `data/licenses.yaml`, so this is the paper's
+  algorithm on our segmentation, not its tokenizer. The paper used 96k tokens for Arabic.
+
+| Tokenizer | tokens per word, train | tokens per word, val | chars per token, train |
+|---|---|---|---|
+| BPE 32k | 1.21 | 1.33 | 6.06 |
+| MorphBPE 32k | 1.80 | 1.75 | 4.07 |
+
+The model is the char model with a 32k token table (`train_m1.py --model bpe`): the same
+25.2M backbone, a tied input and output table of 16.4M, 41.6M parameters in all (slot: 75.5M,
+char: 25.4M). The context covers 1,536 characters of train text as for the char model (254
+tokens for BPE, 377 for MorphBPE), batch 78, so each step sees the same amount of text as
+the other models. 5,000 steps, `--wd 0.8`, seed 0, the same text and split
+(`data/interim/slots_v2`). Val bits per character:
+
+| Model | Val BPC | Train time |
+|---|---|---|
+| BPE 32k (E42) | 1.262 | 13 min |
+| MorphBPE 32k (E42) | 1.235 | 19 min |
+| slot (E38, seeds 0 / 1) | 1.202 / 1.203 | 26 min |
+| char (seeds 0 / 1 / 2) | 1.194 / 1.206 / 1.203 | 38 min |
+
+**MorphBPE is 0.027 better than BPE at the same vocabulary size, and both are behind the
+slot and char models: the slot model is 0.033 below MorphBPE and 0.060 below BPE.** The
+subword models train fastest, because they have the fewest positions per step.
+
+The ordering follows how much of the word's structure the model is given: BPE, then
+morpheme-bounded BPE, then the slot.
+
+What this does not show:
+
+- **The subword baselines are not tuned.** They use the settings chosen for the other
+  models. Their train BPC at the end is 0.78 against 1.23–1.26 on val, a much wider gap
+  than the other models have, so they are overfitting; dropout, a different weight decay or
+  a smaller vocabulary may help. MEGA_PLAN asks for a learning-rate sweep of three values
+  for the BPE baseline; that has not been run.
+- One seed each.
+- Parameter counts differ (41.6M against 75.5M for the slot model and 25.4M for the char
+  model). The plan asks for equal parameters including embeddings; that comparison is not
+  made here.
+- Nothing on the held-out split: the subword models have no per-word scoring yet
+  (`eval_heldout.py` knows only slot and char models).
+- MorphBPE with a clitic segmenter, as in the paper, could differ from this version.

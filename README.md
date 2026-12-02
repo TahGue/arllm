@@ -88,9 +88,11 @@ of the same size on Tashkeela, in bits per character (BPC, lower is better):
 
 - The char model is ahead on all text at equal steps; the slot model is ahead at equal
   training time and on root–pattern pairs it has never seen.
-- Subword baselines: a 32k BPE tokenizer, which the Phase 1 gate is defined against
-  (MEGA_PLAN §6), and a 32k MorphBPE tokenizer are built, with a subword model in the
-  training script. Their first runs are training; there are no numbers yet.
+- Subword baselines (E42, one seed each, not tuned): a 32k BPE model, which the Phase 1
+  gate is defined against (MEGA_PLAN §6), scores 1.262 on all text and a 32k MorphBPE
+  model 1.235, against 1.202 for the slot model and 1.201 for the char model at the same
+  5,000 steps. Both subword models overfit with the current settings, so these are first
+  numbers, not the gate comparison.
 - Not done yet: a human check of the analyzer on Tashkeela.
 
 **Phase 0 (rule engine and tokenizer):** in progress.
@@ -129,6 +131,8 @@ the row says otherwise). Val bits per character, lower is better:
 | + slot data rebuilt with the corrected analyzer (E38) | 1.202 | 26 min |
 | + 7,500 training steps instead of 5,000 (E39, one seed) | 1.182 | 39 min |
 | Char model, 7,500 steps (E40, one seed) | 1.171 | 57 min |
+| BPE 32k, same backbone (E42, one seed, not tuned) | 1.262 | 13 min |
+| MorphBPE 32k, same backbone (E42, one seed, not tuned) | 1.235 | 19 min |
 
 What we have learned so far:
 
@@ -276,6 +280,12 @@ What we have learned so far:
   pairs against 2.068 for the char model, one seed each. The char model keeps its lead on
   rare words on seen pairs (1.650 against 1.716) and the two are level on all val (1.242
   against 1.243).
+- **Subword baselines (E42).** With the same backbone and the same text per step, a 32k
+  BPE model reaches 1.262 and a 32k MorphBPE model 1.235 (merges kept inside this
+  project's prefix | stem | suffix split). MorphBPE is 0.027 better than BPE; the slot
+  model (1.202) is 0.033 below MorphBPE. One seed each, and the subword models are not
+  tuned: their train BPC is 0.78, far below val, so they overfit with settings chosen for
+  the other models.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 
