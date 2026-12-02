@@ -95,6 +95,7 @@ per character, lower is better:
 | + transformer letter decoder | 1.227 | 21 min |
 | + prefix first, spelled pattern and suffix, deeper root head (E30) | 1.212 | 20 min |
 | + the chosen root reshapes the pattern step's input, through an MLP (E33) | 1.204 | 27 min |
+| + the root hidden from that MLP on 20% of training words (E36) | 1.205 | 20 min |
 
 What we have learned so far:
 
@@ -102,7 +103,7 @@ What we have learned so far:
   20–29 minutes against 38. The slot model trailed the char model by 0.03–0.04 BPC;
   with the changes found on held-out pairs (E17–E28) the gap is 0.02 (E30: 1.212 and 1.214
   over two seeds, char 1.194), and with the root-on-context MLP it is 0.01 (E33: 1.204 and
-  1.207).
+  1.207; E36, with the root hidden on 20% of training words: 1.205 and 1.205).
 - Its deficit is generalization, not fit: train BPC is the same for both models.
 - The first gains (E1–E5) came from the fallbacks (word memory, letter decoder). The later
   ones (E17–E28) came from the root-and-pattern route itself.
@@ -228,8 +229,9 @@ What we have learned so far:
   for the char model. Hiding it on 50% is no better. Over three seeds (E35): 2.008 on
   unseen pairs (additive 2.003, char 2.044), 1.733 on rare words on seen pairs (additive
   1.757, char 1.664) and 1.249 on all val (additive 1.257, char 1.248). The gain on seen
-  pairs has no seed overlap; a small loss on unseen pairs remains. Not yet run on the full
-  split.
+  pairs has no seed overlap; a small loss on unseen pairs remains. On the full
+  split (E36) it gives 1.205 and 1.205, level with 1.204 and 1.207 without hiding: no cost
+  and no gain there, so the gain from hiding is only on unseen pairs.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).

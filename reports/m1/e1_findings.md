@@ -1088,3 +1088,29 @@ with the char model (1.249 against 1.248, the seed ranges overlap). Unseen pairs
 on the mean, with two of the three seeds above the additive range. E34's single seed
 (2.005) was the best of the three, so "removes the loss" was too strong. The slot model
 still beats the char model on unseen pairs by 0.036.
+
+## E36: the MLP with the root hidden on 20% of words, on the full split
+
+The E33 model with `--out-drop 0.2` (E34/E35), trained on the full M1 split, where no
+pairs are held out. Val bits per character:
+
+| Model | seed 0 | seed 1 | mean |
+|---|---|---|---|
+| slot, E28 setup (E30) | 1.212 | 1.214 | 1.213 |
+| + MLP over context and root before the pattern head (E33) | 1.204 | 1.207 | 1.206 |
+| + root hidden from the MLP on 20% of training words (E36) | 1.205 | 1.205 | 1.205 |
+| char (R2) | 1.194 | — | — |
+
+**Level with E33: hiding the root costs nothing on the full split, and gains nothing
+there.** The two E36 seeds (1.2046, 1.2050) lie between the two E33 seeds (1.2040, 1.2071);
+the 0.001 difference in means is smaller than the 0.003 between the E33 seeds. The pattern's
+canonical cost is the same, 0.138 and 0.137 bits per char of all val text against 0.138 and
+0.137 for E33 (E30: 0.154, 0.155), and the root is unchanged (0.460 against 0.459). Against
+E30 the gain is −0.008, with both seeds below both E30 seeds. The gap to the char model
+stays at 0.011 (one char seed). Train time is 20 and 25 minutes, inside the 20–29 minute
+range of the E30 and E33 runs.
+
+So the 20% version is the one to keep: on the full split it scores the same as E33, and on
+the held-out split (E35, three seeds) it loses less on unseen pairs, 2.008 against 2.017
+for the MLP without hiding (one seed) and 2.003 for the additive model. This split has no
+unseen-pair measurement of its own; that part rests on E35.
