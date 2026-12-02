@@ -1114,3 +1114,29 @@ So the 20% version is the one to keep: on the full split it scores the same as E
 the held-out split (E35, three seeds) it loses less on unseen pairs, 2.008 against 2.017
 for the MLP without hiding (one seed) and 2.003 for the additive model. This split has no
 unseen-pair measurement of its own; that part rests on E35.
+
+## E37: two more seeds of the char model on the full split
+
+Every full-split comparison so far (E30, E33, E36) set two slot seeds against one char run,
+R2 at 1.194. Seeds 1 and 2 of the same char model (`--model char --steps 5000 --wd 0.8
+--accum 3`), same data. Val bits per character:
+
+| Model | seed 0 | seed 1 | seed 2 | mean |
+|---|---|---|---|---|
+| char (R2, E37) | 1.194 | 1.206 | 1.203 | 1.201 |
+| slot, E36 | 1.205 | 1.205 | — | 1.205 |
+| slot, E33 | 1.204 | 1.207 | — | 1.206 |
+| slot, E30 | 1.212 | 1.214 | — | 1.213 |
+
+**The single char run was the best of three. The gap to the best slot model is 0.004 in
+means, not 0.011, and it is inside the char model's own seed spread.** The three char seeds
+span 0.012 (1.1943, 1.2060, 1.2025); both E36 seeds (1.2046, 1.2050) lie inside that range,
+below char seed 1 and above seeds 0 and 2. With three char seeds and two slot seeds this
+cannot separate the two models: the slot model is not shown to be worse, and not shown to
+be equal either. The E30 model (1.212, 1.214) is still above all three char seeds.
+
+The earlier statements of the gap (0.019 after E30, 0.012 after E33, 0.011 after E36) were
+all measured against seed 0 and overstate it by about 0.007. The char model's seed spread
+(0.012) is also much wider than the slot model's (0.000–0.003 between two seeds), so more
+char seeds move the comparison more than more slot seeds would. Each char run takes 38
+minutes.

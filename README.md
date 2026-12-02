@@ -98,7 +98,7 @@ per character, lower is better:
 
 | Model | Val BPC | Train time |
 |---|---|---|
-| Char model | 1.194 | 38 min |
+| Char model (seed 0; three seeds give 1.194, 1.206, 1.203, mean 1.201) | 1.194 | 38 min |
 | Slot LM, first version | 1.299 | 7 min |
 | Slot LM + weight decay 0.8 | 1.282 | 12 min |
 | + summed derivations in training | 1.250 | 12 min |
@@ -113,7 +113,10 @@ What we have learned so far:
   20–29 minutes against 38. The slot model trailed the char model by 0.03–0.04 BPC;
   with the changes found on held-out pairs (E17–E28) the gap is 0.02 (E30: 1.212 and 1.214
   over two seeds, char 1.194), and with the root-on-context MLP it is 0.01 (E33: 1.204 and
-  1.207; E36, with the root hidden on 20% of training words: 1.205 and 1.205).
+  1.207; E36, with the root hidden on 20% of training words: 1.205 and 1.205). Those gaps
+  were against a single char run, which turned out to be the best of three (E37: 1.194,
+  1.206, 1.203, mean 1.201). Against the mean the best slot model is 0.004 behind, inside
+  the char model's own seed spread of 0.012: the two are not separated on all text.
 - Its deficit is generalization, not fit: train BPC is the same for both models.
 - The first gains (E1–E5) came from the fallbacks (word memory, letter decoder). The later
   ones (E17–E28) came from the root-and-pattern route itself.
