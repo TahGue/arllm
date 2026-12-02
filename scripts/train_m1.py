@@ -1,5 +1,9 @@
 """Train the M1 slot LM or the char baseline on the slot arrays from scripts/build_slots.py.
 
+With --model bpe --tokens <folder from build_bpe.py> the char model is trained on subword
+tokens instead (BPE or MorphBPE): same backbone, a tied table of the tokenizer's size, and
+by default a context of as many tokens as cover --char-ctx characters.
+
 Usage:
     uv run --extra train python scripts/train_m1.py --model slot --steps 2500
     uv run --extra train python scripts/train_m1.py --model char --steps 2500
@@ -112,6 +116,24 @@ class CharData:
     def window(self, starts: np.ndarray, t: int) -> torch.Tensor:
         return torch.from_numpy(self.ids[starts[:, None] + np.arange(t + 1)[None, :]])
 
+    def chars(self, starts: np.ndarray, t: int) -> int:
+        """Characters of text behind the scored positions of these windows."""
+        return len(starts) * t
+
+
+class TokenData(CharData):
+    """Subword tokens (build_bpe.py): ids, and the characters each token stands for."""
+
+    def __init__(self, path: Path, limit: int | None = None) -> None:
+        z = np.load(path)
+        self.ids = z["ids"][:limit].astype(np.int64)
+        self.nchar = z["nchar"][:limit].astype(np.int64)
+        self.n = len(self.ids)
+        self.text_chars = int(z["n_chars"])
+
+    def chars(self, starts: np.ndarray, t: int) -> int:
+        return int(self.nchar[starts[:, None] + np.arange(1, t + 1)[None, :]].sum())
+
 
 def to_dev(b: dict[str, torch.Tensor] | torch.Tensor, dev: str) -> object:
     if isinstance(b, dict):
@@ -134,7 +156,7 @@ def evaluate(model: torch.nn.Module, data: SlotData | CharData, kind: str, t: in
             chars += int(b["nchar"][:, 1:].sum())
             b.pop("nchar")
         else:
-            chars += b[:, 1:].numel()  # type: ignore[union-attr]
+            chars += data.chars(starts, t)  # type: ignore[union-attr]
         with torch.autocast("cuda", dtype=torch.bfloat16):
             out = model(to_dev(b, dev), **({"alts": True} if kind == "slot" else {}))
         for k, v in out.items():
@@ -148,7 +170,7 @@ def evaluate(model: torch.nn.Module, data: SlotData | CharData, kind: str, t: in
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", choices=["slot", "char"], required=True)
+    ap.add_argument("--model", choices=["slot", "char", "bpe"], required=True)
     ap.add_argument("--steps", type=int, default=2500)
     ap.add_argument("--lr", type=float, default=1.5e-3)
     ap.add_argument("--d-model", type=int, default=512)
@@ -157,6 +179,11 @@ def main() -> int:
     ap.add_argument("--char-ctx", type=int, default=1536)
     ap.add_argument("--slot-batch", type=int, default=64)
     ap.add_argument("--char-batch", type=int, default=78)
+    ap.add_argument("--tokens", default="", help="--model bpe: folder from build_bpe.py")
+    ap.add_argument("--token-ctx", type=int, default=0,
+                    help="--model bpe: context in tokens (0: as many tokens as --char-ctx "
+                    "characters of train text)")  # fmt: skip
+    ap.add_argument("--token-batch", type=int, default=0, help="0: --char-batch")
     ap.add_argument("--accum", type=int, default=1, help="micro-batches per step")
     ap.add_argument("--wd", type=float, default=0.1, help="weight decay of inner matrices")
     ap.add_argument("--table-wd", type=float, default=0.1, help="decay of embeddings/heads")
@@ -240,6 +267,25 @@ def main() -> int:
         )
         train: SlotData | CharData = SlotData(Path(args.data) / "train.npz")
         val: SlotData | CharData = SlotData(Path(args.data) / "val.npz")
+    elif args.model == "bpe":
+        td = Path(args.tokens)
+        tstats = json.loads((td / "stats.json").read_text(encoding="utf-8"))
+        per_token = tstats["train"]["chars"] / tstats["train"]["tokens"]
+        t = args.token_ctx or round(args.char_ctx / per_token)
+        bs = args.token_batch or args.char_batch
+        cfg = BackboneConfig(
+            args.d_model,
+            args.layers,
+            args.d_model // 64,
+            max_len=t,
+            dropout=args.dropout,
+            qk_norm=args.qk_norm,
+            zero_init=args.zero_init,
+            softcap=args.softcap,
+        )
+        model = CharLM(tstats["vocab"], cfg)  # the char model with a subword table
+        train, val = TokenData(td / "train.npz"), TokenData(td / "val.npz")
+        print(f"context {t} tokens ({t * per_token:.0f} chars), batch {bs}")
     else:
         t, bs = args.char_ctx, args.char_batch
         cfg = BackboneConfig(
@@ -304,7 +350,7 @@ def main() -> int:
             if isinstance(b, dict):
                 run_chars += float(b.pop("nchar")[:, 1:].sum())
             else:
-                run_chars += float(b[:, 1:].numel())
+                run_chars += float(train.chars(chunk, t))  # type: ignore[union-attr]
             with torch.autocast("cuda", dtype=torch.bfloat16):
                 out = model(to_dev(b, dev))
             (out["nll"] / (bs * t)).backward()
@@ -317,7 +363,8 @@ def main() -> int:
             print(f"step {step + 1} train_bpc {bpc:.4f} lr {lr_at(step):.2e} {el:.0f}s", flush=True)
             run_nll = run_chars = 0.0
         if (step + 1) % args.eval_every == 0 or step + 1 == args.steps:
-            ev = evaluate(model, val, args.model, t, max(1, bs // args.accum), dev)
+            kind = "slot" if args.model == "slot" else "char"
+            ev = evaluate(model, val, kind, t, max(1, bs // args.accum), dev)
             ev.update(step=step + 1, seconds=time.time() - t0)
             log.append(ev)
             print("  val", {k: round(x, 4) for k, x in ev.items()}, flush=True)
@@ -333,7 +380,9 @@ def main() -> int:
         "train_tokens": train.n,
         "chars_per_step": stats["train"]["chars"] / stats["train"]["tokens"] * bs * t
         if args.model == "slot"
-        else bs * t,
+        else bs * t
+        if args.model == "char"
+        else float(train.text_chars / train.n * bs * t),  # type: ignore[union-attr]
         "data": {k: stats[k] for k in ("vocab", "train", "val")},
         "log": log,
     }
