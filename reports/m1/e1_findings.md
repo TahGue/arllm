@@ -1321,10 +1321,12 @@ morpheme-bounded BPE, then the slot.
 What this does not show:
 
 - **The subword baselines are not tuned.** They use the settings chosen for the other
-  models. Their train BPC at the end is 0.78 against 1.23–1.26 on val, a much wider gap
-  than the other models have, so they are overfitting; dropout, a different weight decay or
-  a smaller vocabulary may help. MEGA_PLAN asks for a learning-rate sweep of three values
-  for the BPE baseline; that has not been run.
+  models. MEGA_PLAN asks for a learning-rate sweep of three values for the BPE baseline;
+  that has not been run, and neither has another weight decay or vocabulary size.
+- Train BPC at the end is 0.78 for both subword models, against 0.76 for the slot model
+  and 0.84 for the char model. All four fit the train text about equally and differ on
+  val, so the subword models' deficit is in generalization, as the slot model's was
+  against the char model.
 - One seed each.
 - Parameter counts differ (41.6M against 75.5M for the slot model and 25.4M for the char
   model). The plan asks for equal parameters including embeddings; that comparison is not

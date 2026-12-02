@@ -91,8 +91,8 @@ of the same size on Tashkeela, in bits per character (BPC, lower is better):
 - Subword baselines (E42, one seed each, not tuned): a 32k BPE model, which the Phase 1
   gate is defined against (MEGA_PLAN §6), scores 1.262 on all text and a 32k MorphBPE
   model 1.235, against 1.202 for the slot model and 1.201 for the char model at the same
-  5,000 steps. Both subword models overfit with the current settings, so these are first
-  numbers, not the gate comparison.
+  5,000 steps. The subword models use settings chosen for the other models, so these are
+  first numbers, not the gate comparison.
 - Not done yet: a human check of the analyzer on Tashkeela.
 
 **Phase 0 (rule engine and tokenizer):** in progress.
@@ -284,8 +284,8 @@ What we have learned so far:
   BPE model reaches 1.262 and a 32k MorphBPE model 1.235 (merges kept inside this
   project's prefix | stem | suffix split). MorphBPE is 0.027 better than BPE; the slot
   model (1.202) is 0.033 below MorphBPE. One seed each, and the subword models are not
-  tuned: their train BPC is 0.78, far below val, so they overfit with settings chosen for
-  the other models.
+  tuned: they use the settings chosen for the other models. All four models fit the train
+  text about equally (train BPC 0.76–0.84); the difference is on val.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 
