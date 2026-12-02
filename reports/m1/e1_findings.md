@@ -1248,3 +1248,31 @@ What this does not show:
   seed spread at 5,000 steps (0.012) is as large as the gap.
 - Whether either model is near its limit: both still gain about 0.02 from 50% more steps.
 - Nothing here is on the held-out split.
+
+## E41: unseen root–pattern pairs on the rebuilt slot data
+
+The held-out split rebuilt with the corrected analyzer (`data/interim/slots_e6_v2`: 1,861
+pairs held out, 540,885 train tokens removed, 8,709 val words on those pairs). The E34
+slot configuration and the char model, trained on it for 5,000 steps, seed 0 each. The
+controls are models trained on the full rebuilt split, which saw the pairs
+([e41_heldout.md](e41_heldout.md)). Bits per character on the same words:
+
+| Model | Unseen pairs | Other rare MORPH | All val |
+|---|---|---|---|
+| slot, held-out split (E41) | **2.018** | 1.716 | 1.243 |
+| char, held-out split (E41) | 2.068 | **1.650** | 1.242 |
+| slot, full split (E38, seeds 0 / 1): saw the pairs | 1.322 / 1.327 | 1.699 / 1.697 | 1.202 / 1.203 |
+| char, full split (R2): saw the pairs | 1.318 | 1.640 | 1.195 |
+
+**On the rebuilt data the slot model is 0.050 ahead of the char model on unseen pairs
+(2.018 against 2.068), one seed each.** On the old data the gap was 0.036 over three seeds
+(2.008 against 2.044, E35). The two splits hold out different pairs, so the levels do not
+compare; what repeats is the direction and roughly the size.
+
+The rest is as before: the char model is ahead on rare words on seen pairs (1.650 against
+1.716) and the two are level on all val (1.242 against 1.243). Never having seen a pair
+costs the slot model 0.69 bits per char on those words (1.32 to 2.02) and the char model
+0.75 (1.32 to 2.07).
+
+What this does not show: one seed per model. On the old split the seed ranges on unseen
+pairs were 0.005–0.007 for both models, a tenth of this gap, but that was other data.

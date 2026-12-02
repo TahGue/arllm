@@ -83,6 +83,7 @@ of the same size on Tashkeela, in bits per character (BPC, lower is better):
 | All text, 7,500 steps | 1.182 (39 min) | **1.171** (57 min) | one seed each |
 | All text, equal training time (38–39 min) | **1.182** | 1.194 | one seed each |
 | Words on root–pattern pairs never seen in training | **2.008** | 2.044 | 3 seeds each, no overlap; old slot data |
+| The same test on the rebuilt slot data (E41) | **2.018** | 2.068 | one seed each; other held-out pairs |
 | Rare words on seen pairs | 1.733 | **1.664** | 3 seeds each; old slot data |
 
 - The char model is ahead on all text at equal steps; the slot model is ahead at equal
@@ -90,8 +91,7 @@ of the same size on Tashkeela, in bits per character (BPC, lower is better):
 - Subword baselines: a 32k BPE tokenizer, which the Phase 1 gate is defined against
   (MEGA_PLAN §6), and a 32k MorphBPE tokenizer are built, with a subword model in the
   training script. Their first runs are training; there are no numbers yet.
-- Not done yet: the held-out pair test on the rebuilt slot data (running), and a human
-  check of the analyzer on Tashkeela.
+- Not done yet: a human check of the analyzer on Tashkeela.
 
 **Phase 0 (rule engine and tokenizer):** in progress.
 
@@ -271,6 +271,11 @@ What we have learned so far:
   pairs has no seed overlap; a small loss on unseen pairs remains. On the full
   split (E36) it gives 1.205 and 1.205, level with 1.204 and 1.207 without hiding: no cost
   and no gain there, so the gain from hiding is only on unseen pairs.
+- **Unseen pairs on the rebuilt slot data (E41).** With a held-out split rebuilt after the
+  analyzer fixes (1,861 pairs, 8,709 val words), the slot model scores 2.018 on unseen
+  pairs against 2.068 for the char model, one seed each. The char model keeps its lead on
+  rare words on seen pairs (1.650 against 1.716) and the two are level on all val (1.242
+  against 1.243).
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 
