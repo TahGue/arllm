@@ -40,7 +40,11 @@ Option 3, in `src/arllm/explore`:
   replicates merge into one node (mean BPC, summed time). A node's parent is the earlier
   configuration with the fewest differing arguments (ties: the most recent); arguments
   missing from older records are not counted. The first configuration on a split is the
-  root. Score = root BPC − node BPC, floored at 0.
+  root. Score = root BPC − node BPC, floored at 0. Runs on slot data rebuilt from the
+  same text and split (`slots_v2`, listed in `COMPARABLE_DATA`) join the tree of the
+  original split, because the scored characters are the same; the data folder counts
+  as one argument (`slot_data`), so E38 hangs under E36. The rebuilt held-out split
+  (`slots_e6_v2`) is a tree of its own: its held-out pairs are drawn again.
 - `replay.py` is the Dream-RSI simulator and value: W workers, batches of at most W
   picks, ρ ∈ {0, 0.25, 0.5, 0.75, 1}, V = hypervolume − λ · mean(rounds / calls).
   Two changes for this project: any revealed node may be extended (our history branches
@@ -55,7 +59,8 @@ Defaults: W = 2, λ = 0.1, trees with at least 5 configurations (`slots`, `slots
 ## Consequences
 - Every new run record grows the replay pool; `arllm explore improve` after each batch
   closes the loop. Round 1 (2026-12-02) keeps `rpucg:lam=0.1,gamma=0.8`
-  (V = 0.322 against 0.313 for greedy): see `reports/explore/round_01.md`.
+  (V = 0.322 against 0.313 for greedy): see `reports/explore/round_01.md`. Round 2, with
+  E38 added to the `slots` tree, keeps it (0.321 against 0.311).
 - **Replay can only reveal what was tried.** A policy that would have branched somewhere
   we never went gets no credit for it, and picking a node with no recorded child wastes
   the slot. Values compare policies on *our* past choices; they are not an estimate of
@@ -63,7 +68,7 @@ Defaults: W = 2, λ = 0.1, trees with at least 5 configurations (`slots`, `slots
 - Inferred parents are a guess from argument differences. Code changes that add no new
   argument are invisible, and a run can hang under the wrong parent. If that matters,
   record the parent explicitly in each run record (a `parent` field) and prefer it.
-- Two worlds of 20 and 33 attempts are a small pool: differences under about 0.01 in V
+- Two worlds of 21 and 33 attempts are a small pool: differences under about 0.01 in V
   should not decide anything.
 - Not yet used: the val curves inside each record (every 500 steps) would let a policy
   stop a weak run early; that is the natural next policy feature.

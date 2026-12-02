@@ -23,6 +23,10 @@ from pathlib import Path
 # Arguments that do not change what is being tried.
 IGNORED_ARGS = frozenset({"name", "seed", "data", "eval_every"})
 DEFAULT_DATA = "data/interim/slots"
+# Slot data rebuilt from the same text and split: the scored characters are the same, so
+# val BPC compares directly and the runs belong in the tree of the original data. The
+# rebuilt held-out split (slots_e6_v2) is not listed: its held-out pairs are drawn again.
+COMPARABLE_DATA: dict[str, str] = {"slots_v2": "slots"}
 _SEED = re.compile(r"_s\d+$")
 _PHASE = re.compile(r"^(m1|r|e)(\d*)")
 _PHASE_RANK = {"m1": 0, "r": 1, "e": 2}
@@ -53,8 +57,17 @@ class Run:
     def model(self) -> str:
         return str(self.args.get("model", "slot"))
 
+    @property
+    def world(self) -> str:
+        """The tree the run belongs to: its split, or the split its data is a rebuild of."""
+        return COMPARABLE_DATA.get(self.split, self.split)
+
     def config(self) -> dict[str, object]:
-        return {k: v for k, v in self.args.items() if k not in IGNORED_ARGS}
+        """What is being tried. ``slot_data`` names the data folder, so a run on rebuilt
+        data differs from the same arguments on the original data by one entry."""
+        config = {k: v for k, v in self.args.items() if k not in IGNORED_ARGS}
+        config["slot_data"] = self.split
+        return config
 
 
 def order_key(name: str) -> tuple[int, int, str]:
@@ -189,13 +202,14 @@ def build_tree(name: str, runs: Iterable[Run]) -> DiscoveryTree:
 def build_trees(
     runs: Iterable[Run], model: str | None = "slot", min_nodes: int = 3, require_gain: bool = True
 ) -> dict[str, DiscoveryTree]:
-    """One tree per data split. ``model`` keeps only runs of that model (None keeps all).
+    """One tree per data split; runs on a rebuild of a split (``COMPARABLE_DATA``) join
+    that split's tree. ``model`` keeps only runs of that model (None keeps all).
     Splits with fewer than ``min_nodes`` configurations, or (``require_gain``) where
     nothing ever beat the root, are dropped: replay on them says nothing."""
     by_split: dict[str, list[Run]] = {}
     for run in runs:
         if model is None or run.model == model:
-            by_split.setdefault(run.split, []).append(run)
+            by_split.setdefault(run.world, []).append(run)
     trees = {}
     for split, split_runs in by_split.items():
         tree = build_tree(split, split_runs)

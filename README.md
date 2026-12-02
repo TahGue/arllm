@@ -257,9 +257,11 @@ The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e
 replayed as discovery trees, one per data split, to score exploration policies offline
 (Dream-RSI, arXiv 2609.14858), with SimpleTES's RPUCG selector (arXiv 2604.19341) among
 them. `uv run arllm explore plan` names the configurations the next batch should start
-from; `uv run arllm explore improve` re-scores the policies after each batch. Round 1
-keeps `rpucg:lam=0.1,gamma=0.8` (replay value 0.322 against 0.313 for greedy, two worlds
-of 20 and 33 attempts; [report](reports/explore/round_01.md)). See
+from; `uv run arllm explore improve` re-scores the policies after each batch. Round 2
+keeps `rpucg:lam=0.1,gamma=0.8` (replay value 0.321 against 0.311 for greedy, two worlds
+of 21 and 33 attempts; [report](reports/explore/round_02.md)). Runs on the rebuilt slot
+data (`slots_v2`, E38) sit in the tree of the original full split, since their val BPC
+compares directly. See
 [docs/design/exploration.md](docs/design/exploration.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).
 

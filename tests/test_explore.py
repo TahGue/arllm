@@ -105,6 +105,22 @@ def test_load_runs_and_split_trees(tmp_path: Path) -> None:
     assert len(build_trees(runs, model=None, min_nodes=1, require_gain=False)) == 2
 
 
+def test_rebuilt_data_joins_the_tree_of_the_original() -> None:
+    runs = [
+        run("e1_root_s0", 1.30, lr=1, wd=0),
+        run("e2_a_s0", 1.28, lr=2, wd=0),
+        run("e3_b_s0", 1.29, lr=1, wd=1),
+        run("e4_a_v2_s0", 1.27, data="data/interim/slots_v2", lr=2, wd=0),
+        run("e5_held_s0", 1.50, data="data/interim/slots_e6_v2", lr=2, wd=0),
+    ]
+    trees = build_trees(runs, min_nodes=1, require_gain=False)
+    assert set(trees) == {"slots", "slots_e6_v2"}  # the rebuilt held-out split stays apart
+    node = trees["slots"].nodes["e4_a_v2"]
+    assert node.parent == "e2_a"  # same arguments, other data: one change from a
+    assert node.config["slot_data"] == "slots_v2"
+    assert trees["slots"].best().id == "e4_a_v2"
+
+
 def test_replay_greedy_follows_the_best_branch() -> None:
     tree = build_tree("t", small_tree())
     trace = replay(GreedyPolicy(), tree, rho=1.0, workers=1)
