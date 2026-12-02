@@ -1220,3 +1220,31 @@ What this does not show:
 - Nothing here is on the held-out split, old or rebuilt.
 - Val BPC at intermediate steps is not comparable between schedules (the 7,500-step runs
   are at 1.28–1.30 at step 5,000, before their decay starts).
+
+## E40: the char model at 7,500 steps
+
+E39 compared slot models at 7,500 steps with char models at 5,000. The char model (R2:
+`--model char --wd 0.8 --accum 3`) with `--steps 7500`, seed 0. Val bits per character,
+seed 0 everywhere:
+
+| Model | 5,000 steps | 7,500 steps | gain | train time at 7,500 |
+|---|---|---|---|---|
+| char | 1.194 | **1.171** | −0.024 | 57 min |
+| slot, rebuilt slot data (E38, E39) | 1.202 | 1.182 | −0.019 | 39 min |
+| slot, old slot data (E36, E39) | 1.205 | 1.185 | −0.019 | 37 min |
+
+**At equal steps the char model is ahead again: 1.171 against 1.182, a gap of 0.012.** The
+char model gains more from the extra steps (0.024) than the slot model does (0.019), so the
+seed-0 gap grows from 0.007 at 5,000 steps to 0.012 at 7,500.
+
+The E39 result stands as an equal-time statement only: the slot model at 7,500 steps
+(1.182, 39 min) beats the char model at 5,000 steps (1.194, 38 min, the best of three
+seeds). At 7,500 steps the char model takes 57 minutes, 1.5 times the slot model's time.
+
+What this does not show:
+
+- One seed per model at 7,500 steps. At 5,000 steps char seed 0 was the best of three
+  (1.194, 1.206, 1.203); the same may hold here, so 0.012 could overstate the gap. The char
+  seed spread at 5,000 steps (0.012) is as large as the gap.
+- Whether either model is near its limit: both still gain about 0.02 from 50% more steps.
+- Nothing here is on the held-out split.

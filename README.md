@@ -110,6 +110,7 @@ per character, lower is better:
 | + the root hidden from that MLP on 20% of training words (E36) | 1.205 | 20 min |
 | + slot data rebuilt with the corrected analyzer (E38) | 1.202 | 26 min |
 | + 7,500 training steps instead of 5,000 (E39, one seed) | 1.182 | 39 min |
+| Char model, 7,500 steps (E40, one seed) | 1.171 | 57 min |
 
 What we have learned so far:
 
@@ -125,8 +126,9 @@ What we have learned so far:
   seeds) the slot mean is 0.001 from the char mean. Trained for 7,500 steps instead of
   5,000 (E39, one seed each) the slot model reaches 1.185 on the old data and 1.182 on
   the rebuilt data, below all three char seeds at about the char model's training time.
-  The char model has not been given more steps, so this is an equal-time comparison, not
-  a like-for-like one.
+  That is an equal-time comparison. At equal steps the char model is ahead again: at
+  7,500 steps it reaches 1.171 (E40, one seed), 0.012 below the slot model, in 57 minutes
+  against 39.
 - Its deficit is generalization, not fit: train BPC is the same for both models.
 - The first gains (E1–E5) came from the fallbacks (word memory, letter decoder). The later
   ones (E17–E28) came from the root-and-pattern route itself.
