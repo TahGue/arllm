@@ -48,6 +48,30 @@
     "dream:beta=0.5": 0.21285,
     "dream:beta=1": 0.199694
    }
+  },
+  {
+   "date": "2026-12-02",
+   "trees": {
+    "slots": 23,
+    "slots_e6": 33
+   },
+   "workers": 2,
+   "lam": 0.1,
+   "previous": "rpucg:lam=0.1,gamma=0.8",
+   "previous_value": 0.309737,
+   "chosen": "rpucg:lam=0.1,gamma=0.8",
+   "chosen_value": 0.309737,
+   "candidates": {
+    "rpucg:lam=0.1,gamma=0.8": 0.309737,
+    "rpucg": 0.303338,
+    "greedy": 0.299875,
+    "rpucg:lam=1,gamma=0.9": 0.293634,
+    "configs\\explore\\policies\\rpucg_diverse.py": 0.256791,
+    "breadth": 0.248444,
+    "dream:beta=0.3": 0.210303,
+    "dream:beta=0.5": 0.207533,
+    "dream:beta=1": 0.192484
+   }
   }
  ]
 }

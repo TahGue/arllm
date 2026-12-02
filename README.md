@@ -109,6 +109,7 @@ per character, lower is better:
 | + the chosen root reshapes the pattern step's input, through an MLP (E33) | 1.204 | 27 min |
 | + the root hidden from that MLP on 20% of training words (E36) | 1.205 | 20 min |
 | + slot data rebuilt with the corrected analyzer (E38) | 1.202 | 26 min |
+| + 7,500 training steps instead of 5,000 (E39, one seed) | 1.182 | 39 min |
 
 What we have learned so far:
 
@@ -121,7 +122,11 @@ What we have learned so far:
   1.206, 1.203, mean 1.201). Against the mean the best slot model is 0.004 behind, inside
   the char model's own seed spread of 0.012: the two are not separated on all text. With
   the slot data rebuilt after the analyzer fixes (E38: 1.202 and 1.203, both below both E36
-  seeds) the slot mean is 0.001 from the char mean.
+  seeds) the slot mean is 0.001 from the char mean. Trained for 7,500 steps instead of
+  5,000 (E39, one seed each) the slot model reaches 1.185 on the old data and 1.182 on
+  the rebuilt data, below all three char seeds at about the char model's training time.
+  The char model has not been given more steps, so this is an equal-time comparison, not
+  a like-for-like one.
 - Its deficit is generalization, not fit: train BPC is the same for both models.
 - The first gains (E1–E5) came from the fallbacks (word memory, letter decoder). The later
   ones (E17–E28) came from the root-and-pattern route itself.
@@ -257,9 +262,9 @@ The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e
 replayed as discovery trees, one per data split, to score exploration policies offline
 (Dream-RSI, arXiv 2609.14858), with SimpleTES's RPUCG selector (arXiv 2604.19341) among
 them. `uv run arllm explore plan` names the configurations the next batch should start
-from; `uv run arllm explore improve` re-scores the policies after each batch. Round 2
-keeps `rpucg:lam=0.1,gamma=0.8` (replay value 0.321 against 0.311 for greedy, two worlds
-of 21 and 33 attempts; [report](reports/explore/round_02.md)). Runs on the rebuilt slot
+from; `uv run arllm explore improve` re-scores the policies after each batch. Round 3
+keeps `rpucg:lam=0.1,gamma=0.8` (replay value 0.310 against 0.300 for greedy, two worlds
+of 23 and 33 attempts; [report](reports/explore/round_03.md)). Runs on the rebuilt slot
 data (`slots_v2`, E38) sit in the tree of the original full split, since their val BPC
 compares directly. See
 [docs/design/exploration.md](docs/design/exploration.md).

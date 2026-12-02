@@ -1181,3 +1181,42 @@ analyzer fixes were developed on a 300-word sample judged by a model, not by han
 held-out split was rebuilt too (`data/interim/slots_e6_v2`: 1,861 held-out pairs, 8,722 val
 words, against 1,863 and 9,055), but its pairs are drawn from the new roots, so no model
 has been scored on it yet and the E6–E35 held-out numbers do not carry over to it.
+
+## E39: 7,500 steps instead of 5,000, on both versions of the slot data
+
+`arllm explore plan` (ADR-004) named the two configurations to start from: E38 and E36. It
+does not say what to change; the change was chosen by hand. At 5,000 steps the slot model
+trains in 20–26 minutes against 38 for the char model, so both configurations were run
+with `--steps 7500`, everything else unchanged, one seed each. The schedule keeps its shape
+(200 warmup steps, the last 20% of steps decay to zero). Val bits per character:
+
+| Model | steps | seed 0 | train time |
+|---|---|---|---|
+| slot, E36, old slot data | 5,000 | 1.205 | 20 min |
+| slot, E39, old slot data | 7,500 | **1.185** | 37 min |
+| slot, E38, rebuilt slot data | 5,000 | 1.202 | 26 min |
+| slot, E39, rebuilt slot data | 7,500 | **1.182** | 39 min |
+| char (R2, E37; seeds 1.194, 1.206, 1.203) | 5,000 | 1.194 | 38 min |
+
+**−0.019 on both versions of the data (1.2046 to 1.1852, 1.2017 to 1.1823). Both runs are
+below all three char seeds, at about the char model's training time.** The best is 1.182,
+0.012 below the best char seed and 0.019 below the char mean.
+
+The rebuilt data keeps its lead at the longer schedule: 0.003 at 5,000 steps (two seeds
+each) and 0.003 at 7,500 (one seed each).
+
+Where the 0.019 comes from, on the rebuilt data (bits per char of all val text, 5,000 to
+7,500 steps): memory 0.290 to 0.285, pattern 0.137 to 0.131, root 0.453 to 0.448, suffix
+0.096 to 0.093, sound 0.063 to 0.061, route 0.119 to 0.118, prefix 0.110 to 0.110. Every
+part falls a little; no single part carries it.
+
+What this does not show:
+
+- **It is not a like-for-like win over the char model.** The char model has only been
+  trained for 5,000 steps. The comparison here is at about equal training time, not equal
+  steps, and a char model given more steps would improve too. That run has not been made.
+- One seed per run. The slot model's seed spread has been 0.000–0.003 so far, far below
+  0.019, but the char spread of 0.012 is the size of the gap to the best char seed.
+- Nothing here is on the held-out split, old or rebuilt.
+- Val BPC at intermediate steps is not comparable between schedules (the 7,500-step runs
+  are at 1.28–1.30 at step 5,000, before their decay starts).

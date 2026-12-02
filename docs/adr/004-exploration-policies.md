@@ -68,7 +68,9 @@ Defaults: W = 2, λ = 0.1, trees with at least 5 configurations (`slots`, `slots
 - Inferred parents are a guess from argument differences. Code changes that add no new
   argument are invisible, and a run can hang under the wrong parent. If that matters,
   record the parent explicitly in each run record (a `parent` field) and prefer it.
-- Two worlds of 21 and 33 attempts are a small pool: differences under about 0.01 in V
+- Round 3 adds the two E39 runs, the first batch started from `arllm explore plan`, and
+  keeps the same policy (0.310 against 0.300 for greedy).
+- Two worlds of 23 and 33 attempts are a small pool: differences under about 0.01 in V
   should not decide anything.
 - Not yet used: the val curves inside each record (every 500 steps) would let a policy
   stop a weak run early; that is the natural next policy feature.
