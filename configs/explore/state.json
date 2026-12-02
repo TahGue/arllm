@@ -1,0 +1,29 @@
+{
+ "current": "rpucg:lam=0.1,gamma=0.8",
+ "rounds": [
+  {
+   "date": "2026-12-02",
+   "trees": {
+    "slots": 20,
+    "slots_e6": 33
+   },
+   "workers": 2,
+   "lam": 0.1,
+   "previous": "greedy",
+   "previous_value": 0.312546,
+   "chosen": "rpucg:lam=0.1,gamma=0.8",
+   "chosen_value": 0.322325,
+   "candidates": {
+    "rpucg:lam=0.1,gamma=0.8": 0.322325,
+    "rpucg": 0.315927,
+    "greedy": 0.312546,
+    "rpucg:lam=1,gamma=0.9": 0.306226,
+    "configs/explore/policies/rpucg_diverse.py": 0.26925,
+    "breadth": 0.261183,
+    "dream:beta=0.3": 0.221531,
+    "dream:beta=0.5": 0.211942,
+    "dream:beta=1": 0.200975
+   }
+  }
+ ]
+}

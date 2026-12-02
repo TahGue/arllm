@@ -252,6 +252,15 @@ What we have learned so far:
   and no gain there, so the gain from hiding is only on unseen pairs.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
+
+**Choosing the next experiment (ADR-004):** the run records in `reports/m1` are also
+replayed as discovery trees, one per data split, to score exploration policies offline
+(Dream-RSI, arXiv 2609.14858), with SimpleTES's RPUCG selector (arXiv 2604.19341) among
+them. `uv run arllm explore plan` names the configurations the next batch should start
+from; `uv run arllm explore improve` re-scores the policies after each batch. Round 1
+keeps `rpucg:lam=0.1,gamma=0.8` (replay value 0.322 against 0.313 for greedy, two worlds
+of 20 and 33 attempts; [report](reports/explore/round_01.md)). See
+[docs/design/exploration.md](docs/design/exploration.md).
 Literature reviews that feed the experiment list are in [reports/](reports/).
 
 ## Setup
@@ -310,9 +319,10 @@ only) go to `reports/m1/`.
 | `src/arllm/morph` | AlKhalil and CAMeL wrappers, chooser, weak-radical recovery, scoring |
 | `src/arllm/tokenizer` | Word slots: reversible root split, routes |
 | `src/arllm/model` | Transformer backbone, slot LM, char baseline |
+| `src/arllm/explore` | Discovery trees from run records, replay, exploration policies |
 | `src/arllm/generator`, `phonetics`, `rhythm` | WordSlot → word, pronunciation, arud (planned) |
 | `scripts/` | Download, analyzer scoring, slot building, training, comparisons |
-| `configs/` | Data splits and experiment configs |
+| `configs/` | Data splits, experiment configs, exploration policy state and candidates |
 | `docs/adr/` | Architecture decision records |
 | `docs/design/` | Design proposals, e.g. the slot network |
 | `reports/` | Research reports, analyzer scores, M1 results and findings |
