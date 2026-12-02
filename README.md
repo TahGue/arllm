@@ -74,29 +74,45 @@ corpus text or anything derived from it is committed; it stays in `data/raw` and
 
 ## Status
 
+**Where it stands (2 December 2026).** The slot model is compared with a char-level model
+of the same size on Tashkeela, in bits per character (BPC, lower is better):
+
+| Question | Slot | Char | Basis |
+|---|---|---|---|
+| All text, 5,000 steps | 1.202 (26 min) | 1.201 (38 min) | means of 2 and 3 seeds; not separated |
+| All text, 7,500 steps | 1.182 (39 min) | **1.171** (57 min) | one seed each |
+| All text, equal training time (38–39 min) | **1.182** | 1.194 | one seed each |
+| Words on root–pattern pairs never seen in training | **2.008** | 2.044 | 3 seeds each, no overlap; old slot data |
+| Rare words on seen pairs | 1.733 | **1.664** | 3 seeds each; old slot data |
+
+- The char model is ahead on all text at equal steps; the slot model is ahead at equal
+  training time and on root–pattern pairs it has never seen.
+- Not done yet: the 32k BPE baseline that the Phase 1 gate is defined against (MEGA_PLAN
+  §6), the held-out pair test on the rebuilt slot data, and a human check of the analyzer
+  on Tashkeela.
+
 **Phase 0 (rule engine and tokenizer):** in progress.
 
 - Normalizer, with separate Uthmani and Imla'i script modes (ADR-002).
 - Document-level Tashkeela split (ADR-003).
-- Morphological analyzer (ADR-001): AlKhalil candidates + CAMeL context + a learned chooser
-  reach about 95% root accuracy on the Quranic Arabic Corpus. A 300-word hand check on
-  Tashkeela is waiting for annotation. A first pass by Claude (a model check, not the hand
-  check) puts root accuracy there at 93.3%: 94.5% on classical text, 91.0% on modern; 90.4%
-  on words that have a root
-  ([report](reports/analyzer_scores/tashkeela_annotation_claude.md)). Its most common error,
-  بن read with the root بين, is fixed in the analyzer (94.7% with the fix). The analyzer now also
-  uses the word's own diacritics to rule out analyses they contradict (95.7% with both
-  fixes, on the same 300 words the fixes were developed on). A few rules around the chooser
-  (CAMeL's root when AlKhalil has no analysis, one-letter words, a short list of fixed words
-  and lemmas) raise QAC root accuracy from 95.12% to 95.30%; a fresh Tashkeela sample is
-  needed to measure the analyzer there again. The M1 slot data up to E37 was
-  built before the fixes: about 1.0% of its training words are بن with the wrong root. E38
-  uses data rebuilt with them (`data/interim/slots_v2`), where 2.3% of training words have
-  another root.
+- Morphological analyzer (ADR-001): AlKhalil candidates + CAMeL context + a learned chooser.
+  The word's own diacritics rule out the analyses they contradict, and a few rules sit around
+  the chooser (fixed words such as بن, CAMeL's root when AlKhalil has no analysis, one-letter
+  words). Root accuracy on the Quranic Arabic Corpus is about 95% (95.30% with the rules,
+  95.12% without).
+- Analyzer on Tashkeela: a 300-word hand check is still waiting for annotation. A pass by
+  Claude over the same words (a model check, not the hand check) put root accuracy at 93.3%
+  before the fixes above: 94.5% on classical text, 91.0% on modern
+  ([report](reports/analyzer_scores/tashkeela_annotation_claude.md)). The fixes were written
+  from the errors in that sample, so it can no longer measure accuracy; a fresh sample is
+  needed.
+- Slot data: the runs up to E37 used data built before the fixes (about 1.0% of its training
+  words are بن with the wrong root). `data/interim/slots_v2` is rebuilt with them; 2.3% of
+  its training words have another root.
 
 **Phase 1 prototype (M1):** the slot LM against a char-level model with the same backbone,
-both trained on 20M Tashkeela words (25M-parameter backbone, 5000 steps, RTX 4090). Val bits
-per character, lower is better:
+both trained on 20M Tashkeela words (25M-parameter backbone, RTX 4090; 5,000 steps unless
+the row says otherwise). Val bits per character, lower is better:
 
 | Model | Val BPC | Train time |
 |---|---|---|
@@ -114,21 +130,17 @@ per character, lower is better:
 
 What we have learned so far:
 
-- The first slot models trained 2–5× faster than the char model; the best one now takes
-  20–29 minutes against 38. The slot model trailed the char model by 0.03–0.04 BPC;
-  with the changes found on held-out pairs (E17–E28) the gap is 0.02 (E30: 1.212 and 1.214
-  over two seeds, char 1.194), and with the root-on-context MLP it is 0.01 (E33: 1.204 and
-  1.207; E36, with the root hidden on 20% of training words: 1.205 and 1.205). Those gaps
-  were against a single char run, which turned out to be the best of three (E37: 1.194,
-  1.206, 1.203, mean 1.201). Against the mean the best slot model is 0.004 behind, inside
-  the char model's own seed spread of 0.012: the two are not separated on all text. With
-  the slot data rebuilt after the analyzer fixes (E38: 1.202 and 1.203, both below both E36
-  seeds) the slot mean is 0.001 from the char mean. Trained for 7,500 steps instead of
-  5,000 (E39, one seed each) the slot model reaches 1.185 on the old data and 1.182 on
-  the rebuilt data, below all three char seeds at about the char model's training time.
-  That is an equal-time comparison. At equal steps the char model is ahead again: at
-  7,500 steps it reaches 1.171 (E40, one seed), 0.012 below the slot model, in 57 minutes
-  against 39.
+- **All text.** The first slot models trailed the char model by 0.03–0.04 BPC and trained
+  2–5× faster. The changes found on held-out pairs (E17–E28) brought the slot model to 1.212
+  (E30), the root-on-context MLP to 1.205 (E33, E36), and slot data rebuilt with the
+  corrected analyzer to 1.202 (E38: 1.202 and 1.203).
+- **The char baseline has a wide seed spread.** Three seeds give 1.194, 1.206 and 1.203
+  (E37); the single run used until then was the best of the three. At 5,000 steps the two
+  models are not separated (slot mean 1.202, char mean 1.201).
+- **More steps help both, the char model more.** At 7,500 steps the slot model reaches 1.182
+  in 39 minutes (E39) and the char model 1.171 in 57 minutes (E40), one seed each. At equal
+  steps the char model is 0.012 ahead; at equal training time the slot model is ahead
+  (1.182 against 1.194 in 38 minutes).
 - Its deficit is generalization, not fit: train BPC is the same for both models.
 - The first gains (E1–E5) came from the fallbacks (word memory, letter decoder). The later
   ones (E17–E28) came from the root-and-pattern route itself.
@@ -300,6 +312,12 @@ uv run --extra morph --extra train python scripts/build_slots.py
 
 ```powershell
 uv run --extra train python scripts/train_m1.py --model slot --wd 0.8 --speller tf --marginal
+```
+
+That is the early configuration. The best one so far (E38) is:
+
+```powershell
+uv run --extra train python scripts/train_m1.py --model slot --steps 5000 --wd 0.8 --order prefix_root_pattern --pattern-head spell --suffix-head spell --speller tf --marginal --canon-aux 0.3 --root-mlp --compose-out mlp --out-drop 0.2
 ```
 
 `build_slots.py` now writes the corrected roots. The runs up to E37 used slot data built
