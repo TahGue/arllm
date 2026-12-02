@@ -5,7 +5,7 @@
 - **Plan reference:** MEGA_PLAN §10.1 (evaluation), §10.3 (infra)
 
 ## Context
-M1 has run 38 experiments (142 run records in `reports/m1`). Which result to build on
+M1 has run 38 experiments (101 run records in `reports/m1`). Which result to build on
 next, how many variants to run in parallel, when to confirm with more seeds and when to
 stop a line have so far been decided by hand. Each run costs 7–64 GPU minutes, so a bad
 choice costs about as much as a run.
