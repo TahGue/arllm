@@ -110,8 +110,7 @@ def main() -> int:
         cw = camel.verse(bw)[t]  # type: ignore[index]
         rec = {"gold_root": "", "alk_token": tok, "camel": asdict(cw)}
         analyses = alk.get(tok, [])
-        pick = chooser.choose(rec, analyses)
-        chosen = alkhalil.root_of(pick) if pick else ""
+        chosen = chooser.choose_root(rec, analyses)
         alts = []
         for a in analyses:
             r = alkhalil.root_of(a) or "-"

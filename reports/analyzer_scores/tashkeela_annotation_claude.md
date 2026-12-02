@@ -15,3 +15,19 @@ Conventions used: QAC roots (ابن is بني, صلّى is صلو, اسم is س�
 | function word | 113 | 98.2% | 95.6% | 99.1% |
 | classical / has root | 121 | 91.7% | 84.3% | 100.0% |
 | msa / has root | 66 | 87.9% | 83.3% | 90.9% |
+
+## After the بن fix
+
+The table above scores the analyzer as it was when the sheet was made. Bare بن, وبن, بنت and
+وبنت now get the fixed root بني (`FIXED_ROOTS` in `src/arllm/morph/chooser.py`), which makes
+rows 7, 10, 59 and 112 right. Counted by hand from the table, not by re-running the sheet:
+284 of 300 = 94.7% for all words, 193 of 200 = 96.5% for classical, 173 of 187 = 92.5% for
+words that have a root. Modern text is unchanged at 91.0%.
+
+Cause: QAC writes ابن with its alif, so the chooser never saw bare بن. CAMeL gives it no
+root, the chooser falls back on how often each root occurs in QAC, and بين (523 words) beat
+AlKhalil's ابن analysis.
+
+The slot data in `data/interim/slots` was built before the fix and still has it: about
+193,000 of the 20.1M training words (1.0%) are بن with root بين (patterns `1ْ3` and `13`).
+The M1 runs up to E37 were trained on that data; it changes only when the slots are rebuilt.

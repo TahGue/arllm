@@ -103,12 +103,14 @@ def analyze_roots(bare: list[str]) -> dict[str, str]:
             for tok, analyses in zip(chunk, alkhalil.analyze(chunk), strict=True):
                 cw = camel.verse([tok])[0]
                 rec = {"gold_root": "", "alk_token": tok, "camel": asdict(cw)}
-                pick = chooser.choose(rec, analyses)
-                cache[tok] = alkhalil.root_of(pick) if pick else ""
+                cache[tok] = chooser.choose_root(rec, analyses)
             done = min(i + step, len(todo))
             rate = done / (time.time() - t0)
             print(f"  {done:,}/{len(todo):,} ({rate:.0f} words/s)", flush=True)
             cache_path.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+    from arllm.morph.chooser import FIXED_ROOTS
+
+    cache.update({t: r for t, r in FIXED_ROOTS.items() if t in cache})  # cached words too
     return cache
 
 

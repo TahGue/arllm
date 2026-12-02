@@ -63,3 +63,32 @@ def test_is_correct() -> None:
     assert is_correct(_rec("قول"), CANDS[0])
     assert not is_correct(_rec("قول"), CANDS[2])
     assert is_correct(_rec(""), CANDS[2])  # word without a root: the rootless reading is right
+
+
+def test_fixed_roots_win_over_the_model() -> None:
+    from arllm.morph.chooser import FIXED_ROOTS, Chooser
+
+    class _Never:
+        def decision_function(self, rows: list[list[float]]) -> list[float]:
+            raise AssertionError("the model must not be asked about a fixed-root word")
+
+    ch = Chooser(use_token_memory=False)
+    ch.model = _Never()
+    cands = [{"priority": "0.05", "root": "بين", "lemma": "بَانَ", "pos": "فعل|أمر"}]
+    for tok in ("بن", "وبن", "بنت", "وبنت"):
+        rec = {**_rec(""), "alk_token": tok}
+        assert ch.choose_root(rec, cands) == FIXED_ROOTS[tok] == "بني"
+
+
+def test_choose_root_falls_back_to_the_chosen_candidate() -> None:
+    from arllm.morph.chooser import Chooser
+
+    class _First:
+        def decision_function(self, rows: list[list[float]]) -> list[float]:
+            return [1.0] + [0.0] * (len(rows) - 1)
+
+    ch = Chooser(use_token_memory=False)
+    ch.model = _First()
+    assert ch.choose_root(_rec(""), CANDS) == "قول"
+    assert ch.choose_root(_rec(""), CANDS[2:]) == ""
+    assert ch.choose_root(_rec(""), []) == ""

@@ -21,6 +21,12 @@ from arllm.morph.scoring import normalize_lemma, normalize_root, roots_equal
 
 Record = dict[str, Any]  # one line of qac_analyses_words.jsonl
 
+# Undiacritized words whose root is fixed, whatever the chooser scores. QAC writes ابن with
+# its alif, so the chooser never saw bare بن; with no CAMeL root it falls back on the root
+# prior and picks بين (523 QAC words) over AlKhalil's ابن analysis. All four forms are بني
+# under the QAC convention, including the verb readings بَنَتْ and وَبَنَتْ.
+FIXED_ROOTS: dict[str, str] = {"بن": "بني", "وبن": "بني", "بنت": "بني", "وبنت": "بني"}
+
 
 def camel_coarse_pos(pos: str) -> str:
     if pos == "verb":
@@ -165,6 +171,14 @@ class Chooser:
         scores = self.model.decision_function(self._rows(rec, analyses))
         best = max(range(len(analyses)), key=lambda i: (float(scores[i]), -i))
         return analyses[best]
+
+    def choose_root(self, rec: Record, analyses: Sequence[alkhalil.Analysis]) -> str:
+        """Root of the word ("" = none): FIXED_ROOTS first, then the chosen candidate's root."""
+        fixed = FIXED_ROOTS.get(rec["alk_token"])
+        if fixed is not None:
+            return fixed
+        pick = self.choose(rec, analyses)
+        return alkhalil.root_of(pick) if pick else ""
 
     def weights(self) -> dict[str, float]:
         return {k: round(float(w), 3) for k, w in zip(FEATURES, self.model.coef_[0], strict=True)}
