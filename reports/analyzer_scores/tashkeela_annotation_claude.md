@@ -62,3 +62,36 @@ model's, not a hand check; and 300 words give about ±2.5 points. The 13 remaini
 are out of the filter's reach: 4 words are written without diacritics (صاروا, صلى, لديك,
 اصلي), 4 have no AlKhalil analysis or none with the right root (ما يؤكد, أبواي, لنبؤات,
 مائة), and the rest are weak-radical or convention choices.
+
+## After the rules around the chooser
+
+Eight of the 13 remaining errors are addressed by rules in `Chooser.choose_root`
+(`src/arllm/morph/chooser.py`) and one root alias in `alkhalil.root_of`:
+
+| Rule | Words in the sample it fixes |
+|---|---|
+| A one-letter word has no root | ر (row 56) |
+| No AlKhalil analysis: take CAMeL's root if it names every radical | أَبَوَايَ |
+| Fixed words: لدى with a pronoun has no root; مائة is مءي | لديك, مِائَةً |
+| The chosen lemma decides the root: صَارَ is صير, صَلَّى is صلو, نَحْوَ is نحو | صاروا, نَحْوَها |
+| Pick is صلي but صَلَّى is among the candidates: صلو | صلى |
+| AlKhalil's root ريء is written رءي | الرِّيَاءِ |
+
+On this sample that is 295 of 300 (98.3%). **This is not an accuracy estimate.** The rules
+were written from these very errors, so the sample now only shows that they do what they
+were written to do. A fresh sample is needed to measure the analyzer again.
+
+The independent check is QAC, which played no part in writing the rules. With the same
+fitted chooser, on all 77,429 QAC words (undiacritized input, so the diacritics filter is
+not involved), the rules change 237 words: 159 become right, 20 become wrong, 58 stay
+wrong. Root accuracy goes from 95.12% to 95.30% (both in-sample for the chooser; only the
+difference means something). Most of the gain is the CAMeL fallback (آباؤنا, خلائف,
+شركائكم) and لدى. Of the 20 that become wrong, 9 are the Quran's صلي "burn" verbs
+(نصليه, سيصلى) read as صلو, 1 is يصوركم read as صير, and 10 are words with no gold root
+where CAMeL names one (سبإ, الائي). The صلي and يصوركم cases arise only without
+diacritics: on a diacritized word the filter removes the صَلَّى or صَارَ analysis first.
+
+Not fixed, and why: النَّاسِي (AlKhalil lists the same lemma under نسو and نسي and nothing
+in the word tells them apart), مَايُؤكِدُ (two words run together in the source), اصلي (a
+Persian page header), لنبؤات (no analysis from AlKhalil and no root from CAMeL), and
+وَقَّاصٍ (a name now given no root, which the name convention accepts).

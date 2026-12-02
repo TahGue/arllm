@@ -17,7 +17,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from arllm.morph import alkhalil
-from arllm.morph.scoring import normalize_lemma, normalize_root, roots_equal
+from arllm.morph.scoring import WILDCARD, normalize_lemma, normalize_root, roots_equal
+from arllm.normalize import normalize
 
 Record = dict[str, Any]  # one line of qac_analyses_words.jsonl
 
@@ -26,6 +27,22 @@ Record = dict[str, Any]  # one line of qac_analyses_words.jsonl
 # prior and picks بين (523 QAC words) over AlKhalil's ابن analysis. All four forms are بني
 # under the QAC convention, including the verb readings بَنَتْ and وَبَنَتْ.
 FIXED_ROOTS: dict[str, str] = {"بن": "بني", "وبن": "بني", "بنت": "بني", "وبنت": "بني"}
+# لدى with a pronoun: the chooser prefers an imperative of ولد (لِدِيكِ). No root, as in QAC.
+FIXED_ROOTS |= dict.fromkeys(
+    ("لدى", "لدي", "لديه", "لديها", "لديهم", "لديهما", "لديهن", "لديك", "لديكم", "لدينا"), ""
+)
+# مائة: AlKhalil lists it only as a rootless proper noun; QAC gives it مءي.
+FIXED_ROOTS |= dict.fromkeys(("مائة", "مئة", "ومائة", "ومئة"), "مءي")
+
+# Root by the chosen analysis's lemma, where AlKhalil lists the lemma under two roots or as a
+# rootless adverb and the chooser's pick is the rare reading:
+#   صَارَ "became" is صير (AlKhalil also lists صور, which CAMeL prefers);
+#   صَلَّى "prayed" is صلو (also listed under صلي, the root of صَلِيَ "burned");
+#   نَحْوَ "toward" is نحو (QAC gives such adverbs their root, as with عند and فوق).
+LEMMA_ROOTS: dict[str, str] = {"صَارَ": "صير", "صَلَّى": "صلو", "نَحْوَ": "نحو"}
+# When the pick has the first root and another candidate has this lemma, take the lemma's
+# root: undiacritized صلى is scored as صَلَى "burned", yet صَلَّى is the common reading.
+ROOT_SWAPS: dict[str, str] = {"صلي": "صَلَّى"}
 
 
 def camel_coarse_pos(pos: str) -> str:
@@ -180,13 +197,27 @@ class Chooser:
         ``word`` is the word as written, with whatever diacritics it has. When given, only the
         analyses those diacritics allow are scored (alkhalil.filter_by_diacritics).
         """
-        fixed = FIXED_ROOTS.get(rec["alk_token"])
+        token = rec["alk_token"]
+        fixed = FIXED_ROOTS.get(token)
         if fixed is not None:
             return fixed
+        if len(token) == 1:  # a letter's name or an abbreviation, not the imperative رَ or قِ
+            return ""
         if word is not None:
             analyses = alkhalil.filter_by_diacritics(word, analyses)
         pick = self.choose(rec, analyses)
-        return alkhalil.root_of(pick) if pick else ""
+        if pick is None:  # AlKhalil has no analysis: fall back on CAMeL's root if it names one
+            camel = rec["camel"]
+            top = normalize_root(camel["top_root"]) if camel["analyzable"] else ""
+            return "" if WILDCARD in top else top
+        by_lemma = LEMMA_ROOTS.get(normalize(pick.get("lemma", "")))
+        if by_lemma is not None:
+            return by_lemma
+        root = alkhalil.root_of(pick)
+        swap = ROOT_SWAPS.get(root)
+        if swap is not None and any(normalize(a.get("lemma", "")) == swap for a in analyses):
+            return LEMMA_ROOTS[swap]
+        return root
 
     def weights(self) -> dict[str, float]:
         return {k: round(float(w), 3) for k, w in zip(FEATURES, self.model.coef_[0], strict=True)}

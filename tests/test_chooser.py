@@ -133,3 +133,44 @@ def test_choose_root_uses_the_word_diacritics() -> None:
     rec = {**_rec(""), "alk_token": "فسره"}
     assert ch.choose_root(rec, cands) == "سرر"
     assert ch.choose_root(rec, cands, word="فَسَّرَهُ") == "فسر"
+
+
+def test_rules_around_the_pick() -> None:
+    from arllm.morph.chooser import Chooser
+
+    class _First:
+        def decision_function(self, rows: list[list[float]]) -> list[float]:
+            return [1.0] + [0.0] * (len(rows) - 1)
+
+    ch = Chooser(use_token_memory=False)
+    ch.model = _First()
+
+    def rec(tok: str, camel_root: str = "") -> dict[str, Any]:
+        return {**_rec("", top_root=camel_root), "alk_token": tok}
+
+    verb = "فعل|ماض"
+    # one-letter word: no root, whatever AlKhalil says
+    assert ch.choose_root(rec("ر"), [{"root": "رءي", "lemma": "رَأَى", "pos": verb}]) == ""
+    # fixed rootless and rooted words
+    assert ch.choose_root(rec("لديك"), [{"root": "ولد", "lemma": "وَلَدَ", "pos": verb}]) == ""
+    assert ch.choose_root(rec("مائة"), [{"root": "-", "lemma": "مَائَة", "pos": "اسم"}]) == "مءي"
+    # no AlKhalil analysis: CAMeL's root, unless it has a wildcard or CAMeL has none
+    assert ch.choose_root(rec("ابواي", "ء.ب.و"), []) == "ءبو"
+    assert ch.choose_root(rec("مايه", "م.و.#"), []) == ""
+    assert ch.choose_root(rec("زز"), []) == ""
+    # the pick's lemma decides between the two roots AlKhalil lists for it
+    sar = [
+        {"root": "صور", "lemma": "صَارَ", "pos": verb},
+        {"root": "صير", "lemma": "صَارَ", "pos": verb},
+    ]
+    assert ch.choose_root(rec("صاروا"), sar) == "صير"
+    assert ch.choose_root(rec("نحوها"), [{"root": "-", "lemma": "نَحْوَ", "pos": "اسم|ظرف"}]) == "نحو"
+    # pick is the "burned" verb, but "prayed" is among the candidates
+    sala = [
+        {"root": "صلي", "lemma": "صَلَى", "pos": verb},
+        {"root": "صلو", "lemma": "صَلَّى", "pos": verb},
+    ]
+    assert ch.choose_root(rec("صلى"), sala) == "صلو"
+    assert ch.choose_root(rec("صلى"), sala[:1]) == "صلي"
+    # AlKhalil's own root name for رياء
+    assert alkhalil.root_of({"root": "ريء", "pos": "اسم"}) == "رءي"

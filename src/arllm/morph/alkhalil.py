@@ -24,6 +24,8 @@ NO_ROOT = {"", "-", "#"}
 # Convention mapping: AlKhalil gives the divine name no root; QAC (and CAMeL) give it اله.
 DIVINE_NAME_POS = "اسم الجلالة"
 DIVINE_NAME_ROOT = "اله"
+# AlKhalil files رياء under ريء; QAC (رئاء) and the lexicons have it under رءي.
+ROOT_ALIASES = {"ريء": "رءي"}
 
 Analysis = dict[str, str]
 
@@ -78,7 +80,7 @@ def root_of(a: Analysis) -> str:
     if a.get("pos", "").startswith(DIVINE_NAME_POS):
         return DIVINE_NAME_ROOT
     r = a.get("root", "")
-    return "" if r in NO_ROOT else r
+    return "" if r in NO_ROOT else ROOT_ALIASES.get(r, r)
 
 
 def _units(word: str) -> list[tuple[str, frozenset[str]]]:

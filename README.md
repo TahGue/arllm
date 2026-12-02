@@ -86,7 +86,10 @@ corpus text or anything derived from it is committed; it stays in `data/raw` and
   ([report](reports/analyzer_scores/tashkeela_annotation_claude.md)). Its most common error,
   بن read with the root بين, is fixed in the analyzer (94.7% with the fix). The analyzer now also
   uses the word's own diacritics to rule out analyses they contradict (95.7% with both
-  fixes, on the same 300 words the fixes were developed on). The M1 slot data up to E37 was
+  fixes, on the same 300 words the fixes were developed on). A few rules around the chooser
+  (CAMeL's root when AlKhalil has no analysis, one-letter words, a short list of fixed words
+  and lemmas) raise QAC root accuracy from 95.12% to 95.30%; a fresh Tashkeela sample is
+  needed to measure the analyzer there again. The M1 slot data up to E37 was
   built before both fixes: about 1.0% of its training words are بن with the wrong root.
 
 **Phase 1 prototype (M1):** the slot LM against a char-level model with the same backbone,
