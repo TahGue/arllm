@@ -5,10 +5,12 @@ Usage:
 
 Steps:
 1. Read train and val documents (configs/splits/tashkeela_v0.3.json), normalize, tokenize.
-2. Root of every distinct undiacritized word with the accepted analyzer (ADR-001: AlKhalil
-   candidates + CAMeL features + chooser trained on all QAC). CAMeL's MLE disambiguator does
-   not use context, so the analysis is a function of the word and is cached per word in
-   data/interim/slots/token_roots.json.
+2. Root of every distinct word with the accepted analyzer (ADR-001: AlKhalil candidates +
+   CAMeL features + chooser trained on all QAC). AlKhalil and CAMeL see the undiacritized
+   word; the word's own diacritics then rule out the AlKhalil analyses they contradict.
+   CAMeL's MLE disambiguator does not use context, so the analysis is a function of the
+   written word and is cached per word in data/interim/slots/word_roots.json. (Up to E37 the
+   root was a function of the undiacritized word, cached in token_roots.json.)
 3. Split each diacritized word around its root (arllm.tokenizer.slots), build vocabularies
    from train counts, assign a route per word (MORPH / MEMORY / SOUND).
 4. Write numpy arrays for the slot LM and a character stream of the same text for the char
@@ -75,14 +77,29 @@ def read_split(doc_ids: list[str], cap: int, total: int) -> list[list[str]]:
     return out
 
 
-def analyze_roots(bare: list[str]) -> dict[str, str]:
-    """Root per undiacritized word ("" = no root), cached across runs."""
-    cache_path = OUT / "token_roots.json"
+def analyze_roots(words: list[str]) -> dict[str, str]:
+    """Root per word as written ("" = no root), cached across runs.
+
+    AlKhalil and CAMeL see the undiacritized word; the chooser then scores only the AlKhalil
+    analyses that the word's own diacritics allow. The cache is keyed by the written word.
+    """
+    from arllm.morph.chooser import FIXED_ROOTS
+
+    cache_path = OUT / "word_roots.json"
     cache: dict[str, str] = (
         json.loads(cache_path.read_text(encoding="utf-8")) if cache_path.exists() else {}
     )
-    todo = [t for t in bare if t not in cache]
-    print(f"roots: {len(bare):,} distinct words, {len(todo):,} to analyze", flush=True)
+    by_bare: dict[str, list[str]] = {}
+    for w in words:
+        if w not in cache:
+            by_bare.setdefault(strip_tashkeel(w), []).append(w)
+    todo = sorted(by_bare)
+    n_words = sum(map(len, by_bare.values()))
+    print(
+        f"roots: {len(words):,} distinct words, {n_words:,} to analyze "
+        f"({len(todo):,} undiacritized forms)",
+        flush=True,
+    )
     if todo:
         from arllm.morph import alkhalil
         from arllm.morph.camel import CamelRunner
@@ -103,14 +120,21 @@ def analyze_roots(bare: list[str]) -> dict[str, str]:
             for tok, analyses in zip(chunk, alkhalil.analyze(chunk), strict=True):
                 cw = camel.verse([tok])[0]
                 rec = {"gold_root": "", "alk_token": tok, "camel": asdict(cw)}
-                cache[tok] = chooser.choose_root(rec, analyses)
+                memo: dict[tuple[int, ...], str] = {}  # same surviving analyses, same root
+                for w in by_bare[tok]:
+                    kept = alkhalil.filter_by_diacritics(w, analyses)
+                    key = tuple(id(a) for a in kept)
+                    if key not in memo:
+                        memo[key] = chooser.choose_root(rec, kept)
+                    cache[w] = memo[key]
             done = min(i + step, len(todo))
             rate = done / (time.time() - t0)
-            print(f"  {done:,}/{len(todo):,} ({rate:.0f} words/s)", flush=True)
+            print(f"  {done:,}/{len(todo):,} ({rate:.0f} forms/s)", flush=True)
             cache_path.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
-    from arllm.morph.chooser import FIXED_ROOTS
-
-    cache.update({t: r for t, r in FIXED_ROOTS.items() if t in cache})  # cached words too
+    for w in words:  # words cached before a FIXED_ROOTS entry was added
+        fixed = FIXED_ROOTS.get(strip_tashkeel(w))
+        if fixed is not None:
+            cache[w] = fixed
     return cache
 
 
@@ -185,12 +209,12 @@ def main() -> int:
 
     surfaces = sorted({t for docs in data.values() for d in docs for t in d})
     arabic = [w for w in surfaces if is_arabic_word(w)]
-    roots = analyze_roots(sorted({strip_tashkeel(w) for w in arabic}))
+    roots = analyze_roots(arabic)
 
     train_freq: Counter[str] = Counter(t for d in data["train"] for t in d)
     splits = {}
     for w in arabic:
-        r = roots.get(strip_tashkeel(w), "")
+        r = roots.get(w, "")
         s = split(w, r) if r else None
         if s is not None:
             splits[w] = (r, s)

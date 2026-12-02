@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
+
+from arllm.normalize import chars, normalize
 
 REPO = Path(__file__).resolve().parents[3]
 SRC = REPO / "data/raw/alkhalil/extracted/AlkhalilMorphSys2/src"
@@ -76,6 +79,58 @@ def root_of(a: Analysis) -> str:
         return DIVINE_NAME_ROOT
     r = a.get("root", "")
     return "" if r in NO_ROOT else r
+
+
+def _units(word: str) -> list[tuple[str, frozenset[str]]]:
+    """(letter, its marks) per letter; alif forms folded, fathatan moved from an alif back."""
+    out: list[tuple[str, frozenset[str]]] = []
+    for ch in normalize(word):
+        if ch in chars.HARAKAT and out:
+            out[-1] = (out[-1][0], out[-1][1] | {ch})
+        else:
+            out.append((chars.ALEF if ch in chars.ALEF_VARIANTS else ch, frozenset()))
+    for i in range(1, len(out)):
+        if out[i][0] == chars.ALEF and chars.FATHATAN in out[i][1]:  # اً is the same as ًا
+            out[i - 1] = (out[i - 1][0], out[i - 1][1] | {chars.FATHATAN})
+            out[i] = (chars.ALEF, out[i][1] - {chars.FATHATAN})
+    return out
+
+
+def diacritics_agree(word: str, voweled: str) -> bool | None:
+    """Does a (partly) diacritized word allow this fully voweled analysis? None = cannot tell.
+
+    None when the letters differ, so the two cannot be lined up. A letter the word leaves
+    bare allows anything. A letter the word marks must carry the same marks in the analysis,
+    where sukun counts as "no vowel". On the last letter only shadda is compared: the case
+    ending does not bear on the root.
+    """
+    w, v = _units(word), _units(voweled)
+    if [b for b, _ in w] != [b for b, _ in v]:
+        return None
+    sukun = {chars.SUKUN}
+    for i, ((_, wm), (_, vm)) in enumerate(zip(w, v, strict=True)):
+        if not wm:
+            continue
+        if i == len(w) - 1:
+            if (chars.SHADDA in wm) != (chars.SHADDA in vm):
+                return False
+        elif wm - sukun != vm - sukun:
+            return False
+    return True
+
+
+def filter_by_diacritics(word: str, analyses: Sequence[Analysis]) -> list[Analysis]:
+    """Analyses the word's own diacritics allow, in the original order.
+
+    Falls back to the analyses that cannot be lined up with the word, then to all of them, so
+    a spelling AlKhalil vowels differently never leaves the word without candidates.
+    """
+    verdicts = [diacritics_agree(word, a.get("voweled", "")) for a in analyses]
+    for want in (True, None):
+        kept = [a for a, v in zip(analyses, verdicts, strict=True) if v is want]
+        if kept:
+            return kept
+    return list(analyses)
 
 
 def coarse_pos(a: Analysis) -> str:

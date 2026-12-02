@@ -12,8 +12,8 @@ QAC) and writes a CSV for a human to check:
 It contains Tashkeela text, which may not be redistributed: keep it in data/interim/, never
 commit or publish it. Score the filled sheet with scripts/score_tashkeela_annotation.py.
 
-Input to the analyzers is undiacritized (as the chooser was trained); the diacritized word is
-shown for the annotator.
+AlKhalil and CAMeL get the undiacritized word (as the chooser was trained); the word's own
+diacritics then rule out the AlKhalil analyses they contradict.
 """
 
 from __future__ import annotations
@@ -110,7 +110,7 @@ def main() -> int:
         cw = camel.verse(bw)[t]  # type: ignore[index]
         rec = {"gold_root": "", "alk_token": tok, "camel": asdict(cw)}
         analyses = alk.get(tok, [])
-        chosen = chooser.choose_root(rec, analyses)
+        chosen = chooser.choose_root(rec, analyses, word=it["window"][t])  # type: ignore[index]
         alts = []
         for a in analyses:
             r = alkhalil.root_of(a) or "-"

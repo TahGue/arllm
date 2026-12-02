@@ -92,3 +92,44 @@ def test_choose_root_falls_back_to_the_chosen_candidate() -> None:
     assert ch.choose_root(_rec(""), CANDS) == "قول"
     assert ch.choose_root(_rec(""), CANDS[2:]) == ""
     assert ch.choose_root(_rec(""), []) == ""
+
+
+def test_diacritics_agree() -> None:
+    agree = alkhalil.diacritics_agree
+    assert agree("فَسَّرَهُ", "فَسَّرَهُ") is True
+    assert agree("فَسَّرَهُ", "فَسَرَّهُ") is False  # shadda on another letter: another root
+    assert agree("بْنُ", "بِنْ") is False  # sukun in the word is evidence: no vowel there
+    assert agree("بْنُ", "بْنَ") is True  # case ending on the last letter is ignored
+    assert agree("فَرْدٌ", "فَرُدَّ") is False  # shadda on the last letter is not ignored
+    assert agree("قال", "قَالَ") is True  # bare letters allow anything
+    assert agree("كِتَاباً", "كِتَابًا") is True  # tanwin before or on the alif
+    assert agree("أَكَلَ", "اَكَلَ") is True  # alif forms folded
+    assert agree("كتب", "كاتب") is None  # letters differ: cannot line up
+
+
+def test_filter_by_diacritics_falls_back() -> None:
+    cands = [{"root": "سرر", "voweled": "فَسَرَّهُ"}, {"root": "فسر", "voweled": "فَسَّرَهُ"}]
+    assert alkhalil.filter_by_diacritics("فَسَّرَهُ", cands) == cands[1:]
+    assert alkhalil.filter_by_diacritics("فسره", cands) == cands
+    odd = [{"root": "x", "voweled": "فَسَرَهُ"}, {"root": "y", "voweled": "فاسره"}]
+    assert alkhalil.filter_by_diacritics("فَسَّرَهُ", odd) == odd[1:]  # only the unalignable
+    assert alkhalil.filter_by_diacritics("فَسَّرَهُ", odd[:1]) == odd[:1]  # none left: keep all
+    assert alkhalil.filter_by_diacritics("فَسَّرَهُ", []) == []
+
+
+def test_choose_root_uses_the_word_diacritics() -> None:
+    from arllm.morph.chooser import Chooser
+
+    class _First:
+        def decision_function(self, rows: list[list[float]]) -> list[float]:
+            return [1.0] + [0.0] * (len(rows) - 1)
+
+    ch = Chooser(use_token_memory=False)
+    ch.model = _First()
+    cands = [
+        {"priority": "0.05", "root": "سرر", "lemma": "سَرَّ", "pos": "فعل", "voweled": "فَسَرَّهُ"},
+        {"priority": "0.05", "root": "فسر", "lemma": "فَسَّرَ", "pos": "فعل", "voweled": "فَسَّرَهُ"},
+    ]
+    rec = {**_rec(""), "alk_token": "فسره"}
+    assert ch.choose_root(rec, cands) == "سرر"
+    assert ch.choose_root(rec, cands, word="فَسَّرَهُ") == "فسر"

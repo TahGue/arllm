@@ -84,8 +84,10 @@ corpus text or anything derived from it is committed; it stays in `data/raw` and
   check) puts root accuracy there at 93.3%: 94.5% on classical text, 91.0% on modern; 90.4%
   on words that have a root
   ([report](reports/analyzer_scores/tashkeela_annotation_claude.md)). Its most common error,
-  بن read with the root بين, is fixed in the analyzer (94.7% with the fix). The M1 slot data
-  was built before the fix: about 1.0% of its training words are بن with the wrong root.
+  بن read with the root بين, is fixed in the analyzer (94.7% with the fix). The analyzer now also
+  uses the word's own diacritics to rule out analyses they contradict (95.7% with both
+  fixes, on the same 300 words the fixes were developed on). The M1 slot data up to E37 was
+  built before both fixes: about 1.0% of its training words are بن with the wrong root.
 
 **Phase 1 prototype (M1):** the slot LM against a char-level model with the same backbone,
 both trained on 20M Tashkeela words (25M-parameter backbone, 5000 steps, RTX 4090). Val bits

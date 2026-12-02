@@ -172,11 +172,19 @@ class Chooser:
         best = max(range(len(analyses)), key=lambda i: (float(scores[i]), -i))
         return analyses[best]
 
-    def choose_root(self, rec: Record, analyses: Sequence[alkhalil.Analysis]) -> str:
-        """Root of the word ("" = none): FIXED_ROOTS first, then the chosen candidate's root."""
+    def choose_root(
+        self, rec: Record, analyses: Sequence[alkhalil.Analysis], word: str | None = None
+    ) -> str:
+        """Root of the word ("" = none): FIXED_ROOTS first, then the chosen candidate's root.
+
+        ``word`` is the word as written, with whatever diacritics it has. When given, only the
+        analyses those diacritics allow are scored (alkhalil.filter_by_diacritics).
+        """
         fixed = FIXED_ROOTS.get(rec["alk_token"])
         if fixed is not None:
             return fixed
+        if word is not None:
+            analyses = alkhalil.filter_by_diacritics(word, analyses)
         pick = self.choose(rec, analyses)
         return alkhalil.root_of(pick) if pick else ""
 
