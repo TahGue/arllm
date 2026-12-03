@@ -2,7 +2,8 @@
 
 Usage (after build_slots.py --out data/interim/slots_e6 --holdout 0.2 and train_m1.py runs):
     uv run --extra train python scripts/eval_heldout.py --split data/interim/slots_e6 \
-        --slot e6_tf_marginal_s0 e5_tf_marginal_s0 --char e6_char_s0 r2_char_wd0.8_s0
+        --slot e6_tf_marginal_s0 e5_tf_marginal_s0 --char e6_char_s0 r2_char_wd0.8_s0 \
+        [--bpe e44_bpe32k_heldout_s0 e42_bpe32k_s0]
 
 Each model is scored on its own training split's val arrays (the folder in its checkpoint
 args); val text is the same in every split, so words line up by position. The held-out flag
@@ -30,7 +31,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).parent))
 from arllm.tokenizer.slots import Route
 from compare_m1 import is_char_start, load
-from train_m1 import DATA, CharData, SlotData
+from train_m1 import DATA, CharData, SlotData, TokenData
 
 COMPS = ("route", "pattern", "root", "prefix", "suffix", "memory", "sound")
 
@@ -96,11 +97,43 @@ def char_scores(name: str, sval: SlotData) -> np.ndarray:
     return acc
 
 
+@torch.no_grad()
+def bpe_scores(name: str, sval: SlotData) -> np.ndarray:
+    """Per val slot: -log p of its tokens under a subword model (train_m1.py --model bpe).
+
+    A word's first token carries the space before it, so the cost of ending a word falls on
+    the next word here, and on the word itself under the char model.
+    """
+    from compare_m1 import per_position, token_ctx
+
+    a = torch.load(Path("data/interim/runs") / name / "model.pt", map_location="cpu",
+                   weights_only=False)["args"]  # fmt: skip
+    td = Path(a["tokens"])
+    tval = TokenData(td / "val.npz")
+    word_off = np.load(td / "val.npz")["word_off"]
+    assert len(word_off) == sval.n + 1, "val text differs between splits"
+    model, _ = load(name, {})
+    nll = per_position(model, tval, token_ctx(a)[0], 16)["nll"]
+    del model
+    owner = np.repeat(np.arange(sval.n), np.diff(word_off))
+    ok = ~np.isnan(nll)
+    acc, cnt = np.zeros(sval.n), np.zeros(sval.n)
+    np.add.at(acc, owner[ok], nll[ok])
+    np.add.at(cnt, owner[ok], 1)
+    acc[cnt != np.diff(word_off)] = np.nan
+    # An EOD slot is the document's newline; charge it to the document's last word.
+    eod = np.where(sval.cols["route"] == Route.EOD)[0]
+    acc[eod - 1] += acc[eod]
+    acc[eod] = np.nan
+    return acc
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", default="data/interim/slots_e6")
     ap.add_argument("--slot", nargs="+", default=[])
     ap.add_argument("--char", nargs="+", default=[])
+    ap.add_argument("--bpe", nargs="+", default=[], help="subword runs (--model bpe)")
     ap.add_argument("--out", default="reports/m1/e6_heldout.md")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
@@ -125,6 +158,8 @@ def main() -> int:
         shares[name] = np.exp(-(routes - total[:, None]))
     for name in args.char:
         words[f"char `{name}`"] = char_scores(name, sval)
+    for name in args.bpe:
+        words[f"subword `{name}`"] = bpe_scores(name, sval)
 
     valid = route != Route.EOD
     for v in words.values():

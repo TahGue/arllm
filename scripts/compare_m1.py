@@ -49,10 +49,20 @@ RUNS = Path("data/interim/runs")
 COMPS = ("route", "root", "pattern", "prefix", "suffix")
 
 
+def token_ctx(a: dict[str, object]) -> tuple[int, int]:
+    """Context in tokens and vocabulary size of a subword run, as train_m1.py set them."""
+    ts = json.loads((Path(str(a["tokens"])) / "stats.json").read_text(encoding="utf-8"))
+    per_token = ts["train"]["chars"] / ts["train"]["tokens"]
+    t = int(a["token_ctx"]) or round(int(a["char_ctx"]) / per_token)  # type: ignore[call-overload]
+    return t, int(ts["vocab"])
+
+
 def load(name: str, vocab: dict[str, int]) -> tuple[torch.nn.Module, dict[str, object]]:
     ck = torch.load(RUNS / name / "model.pt", map_location="cuda", weights_only=False)
     a = ck["args"]
     t = a["slot_ctx"] if a["model"] == "slot" else a["char_ctx"]
+    if a["model"] == "bpe":
+        t, n_tokens = token_ctx(a)
     cfg = BackboneConfig(
         a["d_model"], a["layers"], a["d_model"] // 64, max_len=t,
         qk_norm=a.get("qk_norm", False), softcap=a.get("softcap", 0.0),
@@ -88,7 +98,7 @@ def load(name: str, vocab: dict[str, int]) -> tuple[torch.nn.Module, dict[str, o
             else None,
         )
     else:
-        model = CharLM(vocab["chars"], cfg)
+        model = CharLM(n_tokens if a["model"] == "bpe" else vocab["chars"], cfg)
     # Checkpoints before the chain-order flag named the second head's norm "norm_root".
     state = {k.replace("norm_root.", "norm_second."): v for k, v in ck["model"].items()}
     model.load_state_dict(state)

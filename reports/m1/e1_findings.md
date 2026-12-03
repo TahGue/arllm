@@ -1368,3 +1368,49 @@ What this does not show:
 - Parameter counts still differ (41.6M against 75.5M slot, 25.4M char); the plan's gate
   asks for equal parameters and equal FLOPs, and for two seeds.
 - Nothing on the held-out split, as in E42.
+
+## E44: the subword baselines on unseen root–pattern pairs
+
+The E41 test with the subword models added. Both tokenizers were rebuilt on the train words
+of the held-out split (`build_bpe.py --data data/interim/slots_e6_v2`), so neither the
+tokenizer nor the model saw a word on a held-out pair, and a 32k BPE and a 32k MorphBPE
+model were trained on it as in E42 (5,000 steps, `--wd 0.8`, learning rate 1.5e-3, seed 0).
+`eval_heldout.py` now scores subword runs (`--bpe`): a word's bits are the bits of its
+tokens. The controls are the E42 models, which saw the pairs
+([e44_heldout.md](e44_heldout.md)). Bits per character on the same 8,709 words:
+
+| Model | Unseen pairs | Other rare MORPH | All val |
+|---|---|---|---|
+| slot, held-out split (E41) | **2.018** | 1.716 | 1.243 |
+| char, held-out split (E41) | 2.068 | **1.650** | 1.242 |
+| BPE 32k, held-out split (E44) | 2.564 | 1.854 | 1.337 |
+| MorphBPE 32k, held-out split (E44) | 2.740 | 1.830 | 1.328 |
+| slot, full split (E38 seed 0): saw the pairs | 1.322 | 1.699 | 1.202 |
+| char, full split (R2): saw the pairs | 1.318 | 1.640 | 1.195 |
+| BPE 32k, full split (E42): saw the pairs | 1.400 | 1.848 | 1.262 |
+| MorphBPE 32k, full split (E42): saw the pairs | 1.366 | 1.817 | 1.235 |
+
+**On unseen pairs both subword models are far behind: BPE is 0.55 and MorphBPE 0.72 bits
+per character above the slot model (2.018), one seed each.** The slot and char models are
+0.05 apart. Never having seen a pair costs the slot model 0.70 on those words, the char
+model 0.75, BPE 1.16 and MorphBPE 1.37.
+
+MorphBPE is worse than BPE on unseen pairs (2.740 against 2.564), although it is better on
+every other group and on the same words when the pairs were seen (1.366 against 1.400).
+Why has not been examined. On the held-out split its tokenizer uses 1.77 tokens per word on
+val, the same as on train; the BPE tokenizer uses 1.35 on val against 1.19 on train.
+
+The held-out words are 2.7% of train tokens, yet the subword models lose 0.075 (BPE) and
+0.093 (MorphBPE) on all val by not seeing them, against 0.041 for the slot model and 0.047
+for the char model.
+
+What this does not show:
+
+- One seed per model, and the subword models at one learning rate (E43 found no better one
+  on the full split).
+- The subword tokenizers are rebuilt for the held-out split, so the E44 and E42 subword
+  models differ in tokenizer as well as in training text.
+- A word's first token carries the space before it, so under a subword model the cost of
+  ending a word falls on the next word; under the char model it falls on the word itself.
+  This favours the subword models on any group of words, and they are still behind here.
+- Parameter counts differ as in E42.

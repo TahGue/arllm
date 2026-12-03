@@ -88,11 +88,13 @@ of the same size on Tashkeela, in bits per character (BPC, lower is better):
 
 - The char model is ahead on all text at equal steps; the slot model is ahead at equal
   training time and on root–pattern pairs it has never seen.
-- Subword baselines (E42 and E43, one seed each): a 32k BPE model, which the Phase 1
+- Subword baselines (E42 to E44, one seed each): a 32k BPE model, which the Phase 1
   gate is defined against (MEGA_PLAN §6), scores 1.262 on all text and a 32k MorphBPE
   model 1.235, against 1.202 for the slot model and 1.201 for the char model at the same
-  5,000 steps. A sweep of three learning rates (E43) does not improve either number. The
-  gate comparison also asks for equal parameters and two seeds, which are not done.
+  5,000 steps. A sweep of three learning rates (E43) does not improve either number. On
+  words on unseen root–pattern pairs (E44) BPE scores 2.564 and MorphBPE 2.740, against
+  2.018 for the slot model and 2.068 for the char model. The gate comparison also asks
+  for equal parameters and two seeds, which are not done.
 - Not done yet: a human check of the analyzer on Tashkeela.
 
 **Phase 0 (rule engine and tokenizer):** in progress.
@@ -289,6 +291,12 @@ What we have learned so far:
   learning rate, BPE gives 1.262 and 1.270 and MorphBPE 1.242 and 1.246, so neither
   improves on E42 and the gaps to the slot model stay as they were. One seed per run;
   weight decay, vocabulary size and parameter count are not varied.
+- **Subword baselines on unseen pairs (E44).** With tokenizers and models rebuilt on the
+  held-out split, BPE scores 2.564 and MorphBPE 2.740 on words whose root–pattern pair
+  was never in training, against 2.018 for the slot model and 2.068 for the char model.
+  Not seeing a pair costs the slot model 0.70 bits per character, the char model 0.75,
+  BPE 1.16 and MorphBPE 1.37. MorphBPE is worse than BPE here, although better
+  everywhere else; why is not examined. One seed each.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 
@@ -385,7 +393,7 @@ uv run --extra train python scripts/build_bpe.py --morph --out data/interim/bpe/
 uv run --extra train python scripts/train_m1.py --model bpe --tokens data/interim/bpe/bpe32k --data data/interim/slots_v2 --steps 5000 --wd 0.8
 ```
 
-For the held-out pair test, build a separate split with `build_slots.py --out
+For the held-out pair test (subword runs are scored with `--bpe`), build a separate split with `build_slots.py --out
 data/interim/slots_e6 --holdout 0.2`, train with `--data data/interim/slots_e6`, and score
 with `scripts/eval_heldout.py`; `scripts/eval_roles.py` splits the cost by character role. Checkpoints go to `data/interim/runs/`; metrics (numbers
 only) go to `reports/m1/`.
