@@ -88,11 +88,11 @@ of the same size on Tashkeela, in bits per character (BPC, lower is better):
 
 - The char model is ahead on all text at equal steps; the slot model is ahead at equal
   training time and on root–pattern pairs it has never seen.
-- Subword baselines (E42, one seed each, not tuned): a 32k BPE model, which the Phase 1
+- Subword baselines (E42 and E43, one seed each): a 32k BPE model, which the Phase 1
   gate is defined against (MEGA_PLAN §6), scores 1.262 on all text and a 32k MorphBPE
   model 1.235, against 1.202 for the slot model and 1.201 for the char model at the same
-  5,000 steps. The subword models use settings chosen for the other models, so these are
-  first numbers, not the gate comparison.
+  5,000 steps. A sweep of three learning rates (E43) does not improve either number. The
+  gate comparison also asks for equal parameters and two seeds, which are not done.
 - Not done yet: a human check of the analyzer on Tashkeela.
 
 **Phase 0 (rule engine and tokenizer):** in progress.
@@ -131,8 +131,8 @@ the row says otherwise). Val bits per character, lower is better:
 | + slot data rebuilt with the corrected analyzer (E38) | 1.202 | 26 min |
 | + 7,500 training steps instead of 5,000 (E39, one seed) | 1.182 | 39 min |
 | Char model, 7,500 steps (E40, one seed) | 1.171 | 57 min |
-| BPE 32k, same backbone (E42, one seed, not tuned) | 1.262 | 13 min |
-| MorphBPE 32k, same backbone (E42, one seed, not tuned) | 1.235 | 19 min |
+| BPE 32k, same backbone (E42, one seed; best of 3 learning rates, E43) | 1.262 | 13 min |
+| MorphBPE 32k, same backbone (E42, one seed; best of 3 learning rates, E43) | 1.235 | 19 min |
 
 What we have learned so far:
 
@@ -283,9 +283,12 @@ What we have learned so far:
 - **Subword baselines (E42).** With the same backbone and the same text per step, a 32k
   BPE model reaches 1.262 and a 32k MorphBPE model 1.235 (merges kept inside this
   project's prefix | stem | suffix split). MorphBPE is 0.027 better than BPE; the slot
-  model (1.202) is 0.033 below MorphBPE. One seed each, and the subword models are not
-  tuned: they use the settings chosen for the other models. All four models fit the train
+  model (1.202) is 0.033 below MorphBPE. One seed each. All four models fit the train
   text about equally (train BPC 0.76–0.84); the difference is on val.
+- **Learning-rate sweep for the subword baselines (E43).** At half and at double the
+  learning rate, BPE gives 1.262 and 1.270 and MorphBPE 1.242 and 1.246, so neither
+  improves on E42 and the gaps to the slot model stay as they were. One seed per run;
+  weight decay, vocabulary size and parameter count are not varied.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 

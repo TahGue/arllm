@@ -1334,3 +1334,37 @@ What this does not show:
 - Nothing on the held-out split: the subword models have no per-word scoring yet
   (`eval_heldout.py` knows only slot and char models).
 - MorphBPE with a clitic segmenter, as in the paper, could differ from this version.
+
+## E43: learning-rate sweep for the subword baselines
+
+MEGA_PLAN §6 asks for a learning-rate sweep of three values for the BPE baseline. E42 used
+1.5e-3, the rate of the other models. Here both subword models are also trained at half and
+at double that rate; everything else is as in E42 (32k tokens, 5,000 steps, `--wd 0.8`,
+seed 0, `data/interim/slots_v2`). Val bits per character:
+
+| Learning rate | BPE 32k | MorphBPE 32k |
+|---|---|---|
+| 7.5e-4 | **1.2616** | 1.2418 |
+| 1.5e-3 (E42) | 1.2618 | **1.2348** |
+| 3e-3 | 1.2696 | 1.2464 |
+
+**The learning rate does not close the gap.** The best BPE run is 1.262 (7.5e-4 and 1.5e-3
+are equal to the third decimal) and the best MorphBPE run is 1.235, the E42 value. The
+spread across the three rates is 0.008 for BPE and 0.012 for MorphBPE. The slot model
+(1.202 / 1.203, E38) stays 0.033 below the best MorphBPE run and 0.059 below the best BPE
+run; MorphBPE stays 0.027 below BPE, and is ahead of BPE at each of the three rates.
+
+Train BPC at the end falls with the rate (0.76 at 7.5e-4, 0.78 at 1.5e-3, 0.81 at 3e-3 for
+both tokenizers) while val does not follow it.
+
+What this does not show:
+
+- One seed per run. For MorphBPE the three rates differ by no more than 0.012, and the
+  seed range of a subword model has not been measured (char: 0.012 over three seeds; slot:
+  0.001 over two), so the order of the three rates is not established. The gap to the slot
+  model is about three times that size.
+- The sweep covers the learning rate only. Weight decay, dropout, vocabulary size (the plan
+  also names a 64k variant) and training length are as in E42.
+- Parameter counts still differ (41.6M against 75.5M slot, 25.4M char); the plan's gate
+  asks for equal parameters and equal FLOPs, and for two seeds.
+- Nothing on the held-out split, as in E42.
