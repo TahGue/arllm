@@ -1492,3 +1492,45 @@ What this does not show:
 - The MEGA_PLAN §6 gate asks for equal parameters and equal FLOPs. Parameters are still
   41.6M (subword) against 75.5M (slot) and 25.4M (char), so the gate comparison is not made.
 - The held-out runs of E44 have one seed each.
+
+## E47: the subword baselines at the slot model's parameter count
+
+MEGA_PLAN §6 asks for the comparison at equal parameters, embeddings included. The slot
+model has 75.5M; the subword models of E42 have 41.6M. Here the subword backbone is grown
+to about 75M in two shapes, deeper (`--layers 19`, 76.2M) and wider (`--d-model 768
+--layers 7`, 74.1M). Everything else is as in E42: 32k tokens, 5,000 steps, `--wd 0.8`,
+learning rate 1.5e-3, seed 0, full split. Val bits per character:
+
+| Model | Parameters | Val BPC | Train BPC, last step | Train time |
+|---|---|---|---|---|
+| BPE 32k, 512 × 8 (E42) | 41.6M | 1.262 | 0.78 | 13 min |
+| BPE 32k, 512 × 19 | 76.2M | 1.249 | 0.75 | 20 min |
+| BPE 32k, 768 × 7 | 74.1M | 1.252 | 0.74 | 17 min |
+| MorphBPE 32k, 512 × 8 (E42) | 41.6M | 1.235 | 0.78 | 19 min |
+| MorphBPE 32k, 512 × 19 | 76.2M | 1.233 | 0.76 | (166 min, see below) |
+| MorphBPE 32k, 768 × 7 | 74.1M | **1.224** | 0.75 | 24 min |
+| slot (E38, seeds 0 / 1) | 75.5M | **1.202** / 1.203 | 0.76 | 26 min |
+
+**At equal parameters the slot model is still ahead: 0.022 below the best MorphBPE run
+(1.224) and 0.047 below the best BPE run (1.249), one seed per subword run.** The extra 34M
+parameters buy the subword models 0.010–0.013; the two-seed range of the smaller subword
+models was 0.003–0.004 (E46). The gaps at 41.6M were 0.034 and 0.058.
+
+The bigger subword models fit the train text a little better (0.74–0.76 against 0.78) and
+gain less than that on val.
+
+Which shape is better differs by tokenizer: deeper for BPE (by 0.003, within the seed
+range), wider for MorphBPE (by 0.009).
+
+What this does not show:
+
+- One seed per run, and one learning rate. The rate was chosen for the 8-layer models; a
+  19-layer model may want another one, and no sweep was run at this size.
+- Equal FLOPs, which the plan also asks for, are not measured. Train time is the only cost
+  recorded: the 75M subword models take 17–24 min against 26 min for the slot model.
+- The 19-layer MorphBPE run took 166 min, seven times what its size predicts (the 19-layer
+  BPE run took 20). The cause was not examined; the likely one is that its 377-token
+  context did not fit in GPU memory. Its val score is unaffected, its time is not a
+  measurement of the model.
+- The char model has 25.4M parameters and has not been grown.
+- Nothing on the held-out split at this size.

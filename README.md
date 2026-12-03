@@ -88,13 +88,15 @@ of the same size on Tashkeela, in bits per character (BPC, lower is better):
 
 - The char model is ahead on all text at equal steps; the slot model is ahead at equal
   training time and on root–pattern pairs it has never seen.
-- Subword baselines (E42 to E46): a 32k BPE model, which the Phase 1 gate is defined
+- Subword baselines (E42 to E47): a 32k BPE model, which the Phase 1 gate is defined
   against (MEGA_PLAN §6), scores 1.260 on all text and a 32k MorphBPE model 1.236 (two
   seeds each), against 1.202 for the slot model and 1.201 for the char model at the same
   5,000 steps. A sweep of three learning rates (E43) does not improve either number. On
   words on unseen root–pattern pairs (E44, one seed each) BPE scores 2.564 and MorphBPE
-  2.740, against 2.018 for the slot model and 2.068 for the char model. The gate
-  comparison also asks for equal parameters, which is not done.
+  2.740, against 2.018 for the slot model and 2.068 for the char model. Grown to the
+  slot model's 75M parameters (E47, one seed each), the best BPE run scores 1.249 and
+  the best MorphBPE run 1.224. The gate also asks for equal FLOPs, which are not
+  measured.
 - Not done yet: a human check of the analyzer on Tashkeela.
 
 **Phase 0 (rule engine and tokenizer):** in progress.
@@ -135,6 +137,8 @@ the row says otherwise). Val bits per character, lower is better:
 | Char model, 7,500 steps (E40, one seed) | 1.171 | 57 min |
 | BPE 32k, same backbone (E42 and E46, two seeds: 1.262 / 1.257) | 1.260 | 13 min |
 | MorphBPE 32k, same backbone (E42 and E46, two seeds: 1.235 / 1.237) | 1.236 | 19 min |
+| BPE 32k at 76M parameters, 19 layers (E47, one seed) | 1.249 | 20 min |
+| MorphBPE 32k at 74M parameters, width 768 (E47, one seed) | 1.224 | 24 min |
 
 What we have learned so far:
 
@@ -307,6 +311,11 @@ What we have learned so far:
   for MorphBPE, 0.003–0.004 from seed 0. On the means the slot model (1.202) is 0.034
   below MorphBPE (1.236) and 0.058 below BPE (1.260), with no overlap between seeds.
   Parameter counts still differ, so this is not yet the gate comparison.
+- **Subword baselines at equal parameters (E47).** With the backbone grown so the model
+  has about 75M parameters like the slot model, in a deeper and a wider shape, BPE
+  reaches 1.249 and 1.252 and MorphBPE 1.233 and 1.224. The slot model (1.202) stays
+  0.022 below the best MorphBPE run and 0.047 below the best BPE run. One seed and one
+  learning rate per run; equal FLOPs are not measured.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 
