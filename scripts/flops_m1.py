@@ -7,7 +7,10 @@ Each run's checkpoint is loaded and given one batch of the size it was trained w
 data, the shapes are the same), in training mode, under torch's FlopCounterMode. That
 counter counts two FLOPs per multiply-add in matrix products, linear layers and attention;
 it does not count embedding lookups, normalization, activations, softmax or the loss, nor
-the backward pass. FLOPs per character use the run's own characters of text per step.
+the backward pass. It does not see inside nn.GRU either (the slot model's pattern and suffix
+spellers), so those are counted here from their shapes: three gates, each a product with
+the input and one with the state, per word and letter position. FLOPs per character use
+the run's own characters of text per step.
 
 Writes reports/m1/e48_flops.md (numbers only).
 """
@@ -29,6 +32,12 @@ from compare_m1 import load, token_ctx
 from train_m1 import DATA, CharData, SlotData, TokenData
 
 
+def gru_flops(gru: torch.nn.GRU, x: torch.Tensor) -> int:
+    """FLOPs of one GRU layer over a batch-first input, two per multiply-add."""
+    n, length = x.shape[0], x.shape[1]
+    return 2 * 3 * (gru.input_size + gru.hidden_size) * gru.hidden_size * n * length
+
+
 @torch.no_grad()
 def step_flops(name: str) -> dict[str, float | str]:
     rep = json.loads((Path("reports/m1") / f"{name}.json").read_text(encoding="utf-8"))
@@ -46,7 +55,16 @@ def step_flops(name: str) -> dict[str, float | str]:
     else:
         data, t, bs = CharData(d / "val.npz"), int(a["char_ctx"]), int(a["char_batch"])
     starts = np.random.default_rng(0).integers(0, data.n - t - 1, size=bs)
-    total = 0
+    total = gru_total = 0
+
+    def hook(mod: torch.nn.Module, inp: tuple[torch.Tensor, ...], _out: object) -> None:
+        nonlocal gru_total
+        assert isinstance(mod, torch.nn.GRU) and mod.num_layers == 1 and mod.batch_first
+        gru_total += gru_flops(mod, inp[0])
+
+    for mod in model.modules():
+        if isinstance(mod, torch.nn.GRU):
+            mod.register_forward_hook(hook)
     for chunk in np.array_split(starts, int(a["accum"])):
         b = data.window(chunk, t)
         if isinstance(b, dict):
@@ -57,13 +75,16 @@ def step_flops(name: str) -> dict[str, float | str]:
         with FlopCounterMode(display=False) as fc, torch.autocast("cuda", dtype=torch.bfloat16):
             model(b)
         total += fc.get_total_flops()
+        counted = [str(k) for k in fc.get_flop_counts()["Global"]]
+        assert not any("rnn" in k or "gru" in k for k in counted), counted
     chars = float(rep["chars_per_step"])
     return {
         "name": name,
         "model": a["model"],
         "params": n_params(model),
         "positions": bs * t,
-        "flops": float(total),
+        "flops": float(total + gru_total),
+        "gru": float(gru_total),
         "chars": chars,
         "minutes": rep["log"][-1]["seconds"] / 60,
     }
@@ -80,18 +101,19 @@ def main() -> int:
         "# Forward FLOPs of one training step",
         "",
         "Two FLOPs per multiply-add in matrix products, linear layers and attention (torch "
-        "FlopCounterMode), "
+        "FlopCounterMode), GRU layers counted from their shapes, "
         "forward pass only, for one batch of the training size. Relative: to the first run.",
         "",
-        "| Run | Model | Parameters | Positions per step | GFLOPs per step | Relative | "
-        "MFLOPs per character | Train minutes |",
-        "|---|---|---|---|---|---|---|---|",
+        "| Run | Model | Parameters | Positions per step | GFLOPs per step | of which GRU | "
+        "Relative | MFLOPs per character | Train minutes |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for r in rows:
         f = float(r["flops"])
         md.append(
             f"| `{r['name']}` | {r['model']} | {float(r['params']) / 1e6:.1f}M | "
-            f"{int(r['positions']):,} | {f / 1e9:,.0f} | {f / base:.2f} | "
+            f"{int(r['positions']):,} | {f / 1e9:,.0f} | {float(r['gru']) / 1e9:,.0f} | "
+            f"{f / base:.2f} | "
             f"{f / float(r['chars']) / 1e6:.2f} | {float(r['minutes']):.0f} |"
         )
     md.append("")

@@ -318,10 +318,11 @@ What we have learned so far:
   0.022 below the best MorphBPE run and 0.047 below the best BPE run. One seed and one
   learning rate per run.
 - **FLOPs per training step (E48).** Counted for the forward pass, the slot model uses
-  2,174 GFLOPs per step. The BPE models use 0.80 times that at 41.6M parameters and 1.40
-  to 1.48 times at 75M; the MorphBPE models 1.21 to 2.26 times; the char model 4.19
-  times. No subword run reaches the slot model's score at any of these. The count was
-  checked by hand for the subword model only, and may be low for the slot model's heads.
+  2,376 GFLOPs per step. The BPE models use 0.73 times that at 41.6M parameters and 1.28
+  to 1.35 times at 75M; the MorphBPE models 1.11 to 2.07 times; the char model 3.83
+  times. No subword run reaches the slot model's score at any of these. The counter was
+  checked by hand on the BPE model; for the slot model its two GRU layers, which the
+  counter does not see, are counted from their shapes (9% of its total).
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 
