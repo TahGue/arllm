@@ -1463,3 +1463,32 @@ What this does not show:
 - One seed per model, as in E44.
 - The split into prefix, stem and suffix is this project's own, the one MorphBPE's merges
   were bounded by.
+
+## E46: a second seed for the subword baselines
+
+The E42 runs repeated with seed 1 (32k tokens, 5,000 steps, `--wd 0.8`, learning rate
+1.5e-3, full split `data/interim/slots_v2`). Val bits per character:
+
+| Model | Seed 0 | Seed 1 | Mean | Range |
+|---|---|---|---|---|
+| BPE 32k | 1.2618 | 1.2574 | 1.260 | 0.004 |
+| MorphBPE 32k | 1.2348 | 1.2374 | 1.236 | 0.003 |
+| slot (E38) | 1.2017 | 1.2025 | 1.202 | 0.001 |
+| char (three seeds: 1.194 / 1.206 / 1.203) | | | 1.201 | 0.012 |
+
+**The E42 order holds with two seeds and no overlap: slot 1.202, MorphBPE 1.236, BPE
+1.260.** The slot model is 0.034 below MorphBPE and 0.058 below BPE on the means; MorphBPE
+is 0.024 below BPE. The two seeds of each subword model are 0.003–0.004 apart, a tenth of
+those gaps.
+
+This also dates the E43 sweep: the runs at 3e-3 were 0.008 (BPE) and 0.012 (MorphBPE)
+above the 1.5e-3 runs, two to four times the seed range found here, and MorphBPE at 7.5e-4
+was 0.007 above. BPE at 7.5e-4 and at 1.5e-3 are within the seed range of each other.
+
+What this does not show:
+
+- Two seeds per subword model give a range, not a spread; the char model's three seeds
+  are 0.012 apart.
+- The MEGA_PLAN §6 gate asks for equal parameters and equal FLOPs. Parameters are still
+  41.6M (subword) against 75.5M (slot) and 25.4M (char), so the gate comparison is not made.
+- The held-out runs of E44 have one seed each.
