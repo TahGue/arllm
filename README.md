@@ -296,7 +296,13 @@ What we have learned so far:
   was never in training, against 2.018 for the slot model and 2.068 for the char model.
   Not seeing a pair costs the slot model 0.70 bits per character, the char model 0.75,
   BPE 1.16 and MorphBPE 1.37. MorphBPE is worse than BPE here, although better
-  everywhere else; why is not examined. One seed each.
+  everywhere else. One seed each.
+- **Why MorphBPE is behind BPE on unseen pairs (E45).** A token-by-token breakdown of
+  the E44 models, no new training. With an unseen pair, every token after a word's first
+  costs about 8 bits in both models, against 3 to 4 when the pair was seen. MorphBPE
+  spends about one token per word on the affixes alone, and gets that back only when the
+  stem is a token it knows: its net against BPE is a gain of 0.03 bits per character on
+  seen pairs and a loss of 0.18 on unseen ones. This is a breakdown, not a tested cause.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 

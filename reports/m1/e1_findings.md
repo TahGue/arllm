@@ -1397,7 +1397,7 @@ model 0.75, BPE 1.16 and MorphBPE 1.37.
 
 MorphBPE is worse than BPE on unseen pairs (2.740 against 2.564), although it is better on
 every other group and on the same words when the pairs were seen (1.366 against 1.400).
-Why has not been examined. On the held-out split its tokenizer uses 1.77 tokens per word on
+E45 looks at why. On the held-out split its tokenizer uses 1.77 tokens per word on
 val, the same as on train; the BPE tokenizer uses 1.35 on val against 1.19 on train.
 
 The held-out words are 2.7% of train tokens, yet the subword models lose 0.075 (BPE) and
@@ -1414,3 +1414,52 @@ What this does not show:
   ending a word falls on the next word; under the char model it falls on the word itself.
   This favours the subword models on any group of words, and they are still behind here.
 - Parameter counts differ as in E42.
+
+## E45: why MorphBPE is behind BPE on unseen pairs
+
+No new training: the four subword models of E44 scored token by token on the held-out
+words (`scripts/heldout_tokens.py`, [e45_heldout_tokens.md](e45_heldout_tokens.md)). Bits
+are per character of the held-out words, so the columns add up to the E44 numbers.
+
+| Model | Tokens per word | One-token words | First token | Later tokens | Bits per later token |
+|---|---|---|---|---|---|
+| BPE, pairs unseen | 2.59 | 0.0% | 1.246 | 1.318 | 8.0 |
+| MorphBPE, pairs unseen | 3.10 | 0.3% | 1.088 | 1.653 | 7.6 |
+| BPE, pairs seen | 1.93 | 35.0% | 1.051 | 0.349 | 3.7 |
+| MorphBPE, pairs seen | 2.47 | 9.0% | 0.871 | 0.494 | 3.3 |
+
+When the pair is unseen no word is one token any more, and every token after the first
+costs about 8 bits in both models, against 3 to 4 when the pair was seen. MorphBPE cuts
+these words into half a token more than BPE (3.10 against 2.59). Its first token is cheaper
+by 0.16 (0.18 on seen pairs), but its later tokens cost 0.335 more.
+
+The same tokens by where they lie in the word's prefix | stem | suffix split (tokens per
+word: bits per character):
+
+| Model | Tokens holding stem letters | Tokens of prefix or suffix letters only |
+|---|---|---|
+| BPE, pairs unseen | 2.43: 2.453 | 0.17: 0.110 |
+| MorphBPE, pairs unseen | 2.14: 2.343 | 0.96: 0.397 |
+| BPE, pairs seen | 1.79: 1.338 | 0.14: 0.063 |
+| MorphBPE, pairs seen | 1.40: 1.116 | 1.08: 0.249 |
+
+**MorphBPE pays for the affixes as tokens of their own, about one per word, and gets that
+back only when the stem is a token it knows.** On seen pairs its affix tokens cost 0.19
+more than BPE's and its stem tokens 0.22 less, a net gain of 0.03. On unseen pairs the stem
+has to be put together from pieces under both tokenizers; MorphBPE's stem tokens are then
+only 0.11 cheaper, while its affix tokens cost 0.29 more, a net loss of 0.18. BPE spends
+almost nothing on affixes because half of its tokens on these words cross a boundary
+(0.42 prefix + stem and 0.82 stem + suffix per word), so the affix comes with a piece of
+the stem.
+
+The affix tokens are also dearer after an unseen stem: MorphBPE spends 0.261 on suffix
+tokens when the pair is unseen against 0.107 when it was seen, for about the same number
+of tokens (0.70 and 0.76 per word).
+
+What this does not show:
+
+- This is a breakdown of the E44 numbers, not a test of a cause. No tokenizer was changed
+  to check it.
+- One seed per model, as in E44.
+- The split into prefix, stem and suffix is this project's own, the one MorphBPE's merges
+  were bounded by.
