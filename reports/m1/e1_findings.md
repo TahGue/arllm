@@ -1534,3 +1534,48 @@ What this does not show:
   measurement of the model.
 - The char model has 25.4M parameters and has not been grown.
 - Nothing on the held-out split at this size.
+
+## E48: FLOPs per training step
+
+MEGA_PLAN §6 asks for the comparison at equal FLOPs as well as equal parameters. No new
+training: each checkpoint is given one batch of its training size under torch's
+`FlopCounterMode` (`scripts/flops_m1.py`, [e48_flops.md](e48_flops.md)). The count is the
+forward pass only, two FLOPs per multiply-add in matrix products, linear layers and
+attention. For the 8-layer BPE model it equals a hand count from the weight shapes (87.3M
+per token). Every model sees about 120,000 characters of text per step.
+
+| Model | Parameters | Positions per step | GFLOPs per step | Relative to slot | Val BPC |
+|---|---|---|---|---|---|
+| slot (E38) | 75.5M | 16,384 | 2,174 | 1.00 | **1.202** |
+| BPE 32k, 512 × 8 (E42) | 41.6M | 19,812 | 1,729 | 0.80 | 1.262 |
+| BPE 32k, 768 × 7 (E47) | 74.1M | 19,812 | 3,045 | 1.40 | 1.252 |
+| BPE 32k, 512 × 19 (E47) | 76.2M | 19,812 | 3,213 | 1.48 | 1.249 |
+| MorphBPE 32k, 512 × 8 (E42) | 41.6M | 29,406 | 2,625 | 1.21 | 1.235 |
+| MorphBPE 32k, 768 × 7 (E47) | 74.1M | 29,406 | 4,598 | 2.11 | 1.224 |
+| MorphBPE 32k, 512 × 19 (E47) | 76.2M | 29,406 | 4,910 | 2.26 | 1.233 |
+| char | 25.4M | 119,808 | 9,101 | 4.19 | 1.201 (mean of 3) |
+
+**No subword run reaches the slot model's score at any FLOP count tried, up to 2.3 times
+the slot model's.** The slot model's FLOPs lie between the two BPE sizes (0.80 and 1.40
+times), which score 1.262 and 1.252. The MorphBPE runs all use more FLOPs than the slot
+model (1.21 to 2.26 times) and score 1.224 to 1.235.
+
+The char model reaches the slot model's score with 4.2 times the FLOPs and a third of the
+parameters.
+
+Per slot the slot model costs 133M FLOPs, of which the backbone is 50M; the rest is the
+heads and the letter decoder. A BPE token costs 87M at 8 layers.
+
+What this does not show:
+
+- Forward pass only; the backward pass and the optimizer are not counted. Embedding
+  lookups, normalization, activations, softmax and the loss are not counted either, for
+  any model.
+- The counter was checked by hand for the subword model only. If an operation in the slot
+  model's heads is one the counter does not know, the slot count is too low. Train time
+  points that way: the slot model takes 26 min against 13 for the 8-layer BPE model, twice
+  the time for 1.26 times the counted FLOPs.
+- There is no subword run at exactly the slot model's FLOPs; the comparison is with runs
+  on either side.
+- Seeds, learning rate and the missing 64k variant are as in E46 and E47: two seeds at
+  41.6M, one seed and no sweep at 75M.

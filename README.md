@@ -88,15 +88,16 @@ of the same size on Tashkeela, in bits per character (BPC, lower is better):
 
 - The char model is ahead on all text at equal steps; the slot model is ahead at equal
   training time and on root–pattern pairs it has never seen.
-- Subword baselines (E42 to E47): a 32k BPE model, which the Phase 1 gate is defined
+- Subword baselines (E42 to E48): a 32k BPE model, which the Phase 1 gate is defined
   against (MEGA_PLAN §6), scores 1.260 on all text and a 32k MorphBPE model 1.236 (two
   seeds each), against 1.202 for the slot model and 1.201 for the char model at the same
   5,000 steps. A sweep of three learning rates (E43) does not improve either number. On
   words on unseen root–pattern pairs (E44, one seed each) BPE scores 2.564 and MorphBPE
   2.740, against 2.018 for the slot model and 2.068 for the char model. Grown to the
   slot model's 75M parameters (E47, one seed each), the best BPE run scores 1.249 and
-  the best MorphBPE run 1.224. The gate also asks for equal FLOPs, which are not
-  measured.
+  the best MorphBPE run 1.224. In forward FLOPs per step (E48) the slot model lies
+  between the two BPE sizes and below every MorphBPE run. Still open for the gate as
+  written: a second seed and a learning-rate sweep at 75M, and the 64k variant.
 - Not done yet: a human check of the analyzer on Tashkeela.
 
 **Phase 0 (rule engine and tokenizer):** in progress.
@@ -315,7 +316,12 @@ What we have learned so far:
   has about 75M parameters like the slot model, in a deeper and a wider shape, BPE
   reaches 1.249 and 1.252 and MorphBPE 1.233 and 1.224. The slot model (1.202) stays
   0.022 below the best MorphBPE run and 0.047 below the best BPE run. One seed and one
-  learning rate per run; equal FLOPs are not measured.
+  learning rate per run.
+- **FLOPs per training step (E48).** Counted for the forward pass, the slot model uses
+  2,174 GFLOPs per step. The BPE models use 0.80 times that at 41.6M parameters and 1.40
+  to 1.48 times at 75M; the MorphBPE models 1.21 to 2.26 times; the char model 4.19
+  times. No subword run reaches the slot model's score at any of these. The count was
+  checked by hand for the subword model only, and may be low for the slot model's heads.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 
