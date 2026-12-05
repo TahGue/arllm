@@ -1,7 +1,13 @@
-# E1 and weight-decay findings (2026-11-28)
+# M1 experiment log, E1 onward
 
-Tables: [e1_compare.md](e1_compare.md). Same data, backbone (25.2M), 5,000 steps and val set
-as M1 ([findings.md](findings.md)). Two seeds per chain order.
+One section per experiment, in the order they were run, each with its numbers and what it
+does not show. Started on 2026-11-28 as the notes for E1 and the weight-decay runs, hence
+the file name. A one-paragraph summary of each experiment and an index of this folder are
+in [README.md](README.md).
+
+For the first sections: tables in [e1_compare.md](e1_compare.md); the same data, backbone
+(25.2M), 5,000 steps and val set as M1 ([findings.md](findings.md)); two seeds per chain
+order.
 
 ## E1: chain order (root → pattern vs pattern → root)
 

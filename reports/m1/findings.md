@@ -1,5 +1,9 @@
 # M1 findings (2026-11-28)
 
+> The first write-up of M1, kept as written. Its numbers are superseded: the later
+> experiments are in [e1_findings.md](e1_findings.md) and the current status is in the
+> [project README](../../README.md).
+
 Tables: [README.md](README.md) (scores), [compare.md](compare.md) (per-word split).
 Setup: 20.1M Tashkeela training words (300 documents), 234k val words (23 documents), one
 seed, the same 25.2M-parameter backbone, the same text per step (about 120k characters), and

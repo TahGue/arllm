@@ -3,6 +3,13 @@
 *Version 1.0 · 27 Nov 2026 · Owner: Tahar Guemir*
 *This expands the original project plan into workstreams, tasks, specs, experiments, schedules and decision points. Task IDs (e.g. `P0.3.2`) can become issues one-for-one.*
 
+> **Status note, 5 Dec 2026.** The plan below is unchanged from version 1.0. What has happened since:
+>
+> - **The order changed.** A Phase 1 prototype (M1) was started in week 1, before the Phase 0 gate and without the generator. It cuts each written word around its root letters instead (ADR-005). Phase 0 is unfinished: the generator, the phonetic converter and the rhythm tagger are not started.
+> - **Where each gate stands** is in the README's Status section, line by line.
+> - **Two assumptions of this plan do not hold on the data so far.** (1) Density: a 32k BPE needs 1.21 tokens per word on Tashkeela (1.33 on val), so one position per word is 1.2 to 1.3 times fewer positions, not 2.5 times (§1 goal 1, P1.6). (2) The baseline: a char-level model with the same backbone beats every BPE and MorphBPE run and is level with the slot model, so 32k BPE is the weaker of the two baselines (§2.9, P1.2). Both are open decisions D7 and D8 in §14.
+> - **The slot design has moved** from the one in §2.1 and §3.4: the best model writes the pattern and the suffix letter by letter and chooses only the prefix and the root from tables (ADR-005).
+
 ---
 
 ## 0. How to read this plan
@@ -237,7 +244,7 @@ arllm/
 - P0.3.1 Wrap chosen analyzer; map its tag set to our schema (root, pattern, prefix, suffix, features).
 - P0.3.2 Map QAC gold tags to our schema (QAC segments + lemma + root → our pattern templates).
 - P0.3.3 Pattern template inventory: derive from QAC + analyzer output; hand-curate verb forms I–X, masdars, participles, broken plural patterns (فُعُول، أَفْعَال، فُعَلَاء، مَفَاعِل، …).
-- P0.3.4 Canonical analysis function + tie-break rules → ADR-003.
+- P0.3.4 Canonical analysis function + tie-break rules → an ADR of its own when the generator exists (what M1 does is in ADR-005; ADR-003 is the Tashkeela split).
 - P0.3.5 Own rules for analyzer failures found in error analysis (iterate weekly).
 - P0.3.6 Metric script: root accuracy, pattern accuracy, full-analysis accuracy vs QAC, broken down by POS and by weak/sound root.
 
@@ -251,7 +258,7 @@ arllm/
 ### P0.5 Phonetic converter (weeks 6–8)
 - P0.5.1 `msa` profile: sun/moon letters, hamzat al-wasl in context, shadda → doubled consonant, waqf (pause) forms, tanwin.
 - P0.5.2 `tajweed` profile: idgham (with/without ghunna), ikhfa, iqlab, izhar, madd types with lengths, qalqala.
-- P0.5.3 Sound-unit inventory frozen (~200–300 units) → ADR-004.
+- P0.5.3 Sound-unit inventory frozen (~200–300 units) → an ADR, numbered when written (ADR-004 is the exploration policies).
 - P0.5.4 Articulation feature table (مخارج + صفات) per consonant, reviewed by you.
 
 ### P0.6 Rhythm tagger (weeks 8–9)
@@ -262,7 +269,7 @@ arllm/
 ### P0.7 Tokenizer and vocab builders (weeks 9–11)
 - P0.7.1 WordSlot dataclass + packed serialization.
 - P0.7.2 Vocab builders (roots, patterns, affix combos, memory, sound) with frequency thresholds as config.
-- P0.7.3 Routing rule (§2.3) → ADR-005.
+- P0.7.3 Routing rule (§2.3) → ADR-005 (the rule M1 uses; point 3 there).
 - P0.7.4 Throughput benchmark: words/second/core. Target ≥ 20k words/s/core with caching of analyses by surface form (most tokens repeat).
 
 ### P0.8 Gate review (week 12)
@@ -541,6 +548,8 @@ Compute rule: training FLOPs ≈ 6 × N × D. Assume ~40% utilization.
 - ADR-E: Two script modes and two phonetic profiles (§2.6, §2.7).
 - ADR-F: Case endings live in the suffix vocab (§3.3) — *confirm with your الصرف/النحو judgment*.
 
+Where these are written (5 Dec 2026): A, B, C, D and F as M1 built them are in ADR-005. A kept the autoregressive chain but changed its order and writes the pattern and the suffix letter by letter; B is now a sum over the ways to produce a word. The script modes of E are ADR-002; the phonetic profiles are not built. F still waits for your judgment.
+
 ### Open decisions (need you)
 
 | ID | Question | Needed by | Default if no answer |
@@ -551,6 +560,8 @@ Compute rule: training FLOPs ≈ 6 × N × D. Assume ~40% utilization.
 | D4 | Do we include Quran text in training *and* use it for evaluation? | Phase 1 | Train on it; evaluate morphology on it; keep a held-out portion of Tashkeela for LM metrics |
 | D5 | Target users of v1 (researchers, educators, app builders)? | Phase 4 | Researchers + educators |
 | D6 | Team: solo or recruit a second person (ML engineer)? | Week 4 | Solo through Phase 1 |
+| D7 | Density target (added 5 Dec 2026). §1 goal 1 asks for 2.5× fewer positions than a 32k BPE and P1.6 for half of BPE's positions. Measured: 1.2–1.3× fewer, because BPE already needs only 1.21–1.33 tokens per word here. Keep the target, restate it against the char model (7.3× fewer), or drop it as a gate? | Gate 1 | Report both ratios; no go/no-go on density until you decide |
+| D8 | Which baseline decides Gate 1 (added 5 Dec 2026). The plan names 32k BPE. On this text the char model with the same backbone is the stronger string model (1.201 against 1.260) and is level with the slot model. Gate against BPE as written, against the char model, or both? | Gate 1 | Report both; treat the char model as the one to beat |
 
 ---
 

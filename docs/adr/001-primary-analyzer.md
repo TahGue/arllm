@@ -30,7 +30,7 @@ Notes:
 keys). Then AlKhalil via the official JAR once its license is found. Use farahidi only after a
 code review, and cross-check it against the JAR on the gold sample.
 
-## Evaluation (to fill in, week 1)
+## Evaluation
 Run each candidate on the same 1,000 QAC words (`scripts/qac_sample.py`):
 
 Gold sample: `data/interim/qac_sample_1000.tsv` (seed 0, 1,000 words from 91 chapters, 643
@@ -118,6 +118,7 @@ Caveats:
 chooser (without token memory by default). CAMeL with `arllm.morph.weak_radicals` stays as the
 fallback for the ~1% of words AlKhalil cannot analyze.
 
+## The CAMeL run
 Full report: `reports/analyzer_scores/camel_msa_r13.md` (2026-11-27, `scripts/score_camel.py`,
 v0 Uthmani→Imla'i converter). Pattern accuracy cannot be scored: QAC has no pattern tags.
 
@@ -147,9 +148,6 @@ What the CAMeL run taught us:
   on Tashkeela could close part of that gap.
 - **The 95% gate** (MEGA_PLAN P0.8) is not met by CAMeL alone; the 95.5% "any analysis" ceiling
   says it is reachable with better choice among analyses plus rules for the classical gaps.
-
-## Decision
-Pending the table above. Default if no clear winner: CAMeL Tools.
 
 ## Consequences
 Our tag schema (`arllm.morph`) is independent of the chosen analyzer, so it can be swapped.

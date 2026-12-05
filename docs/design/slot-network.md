@@ -1,6 +1,8 @@
 # Design: the slot network (experimental)
 
-- **Status:** proposal for experiments (not an ADR yet; each module becomes one when it wins)
+- **Status:** proposal for experiments (not an ADR yet; each module becomes one when it wins).
+  What has been tried is in §0, added 2026-12-05; the rest of the document is the proposal
+  as written on 2026-11-28. The model as built is in ADR-005.
 - **Date:** 2026-11-28
 - **Builds on:** MEGA_PLAN §2–§3 (WordSlot, routes, in-slot decoder), research report
   `reports/Arabic morphology LM experiments.md`
@@ -8,6 +10,32 @@
 The MEGA_PLAN fixes the *contract* (one position per word, route → pattern → root → affixes).
 This document proposes the *network* that fills it, built as a set of switchable modules so
 each idea is one flag and one ablation. Every module is grounded in how Arabic words work.
+
+---
+
+## 0. What has been tried (5 December 2026)
+
+Experiments are the sections of `reports/m1/e1_findings.md`. "Unseen pairs" are val words
+whose root–pattern pair was removed from training; scores are bits per character.
+
+| Module | Tried | Result |
+|---|---|---|
+| 2.1 Root encoder | The root written as its radicals (E10), mixed with the id head (E11 to E15), and a second letter-by-letter root head (E27). Articulation features, the order-free part and wholly held-out roots (E-R1 to E-R3): not tried | Small gains on unseen pairs in some settings (0.02 to 0.07), none kept. A residual MLP before the root table is kept (E27) |
+| 2.2 Pattern operator | The pattern acting on the root's input vector, as a gain per dimension and as a rank-8 matrix (E31). The other direction, the chosen root acting on the input of the pattern step through an MLP (E32 to E36). The held-out pair test of E-P1 is the split used since E6, scored in bits per character; the minimal-pair test and E-P2 are not done | E31: no measurable gain. E32 to E36: kept, with the root hidden on 20% of training words (1.212 to 1.205 on all text) |
+| 2.3 Two-stream state | Not tried | |
+| 2.4 Latent analysis | In part: the word's probability is summed over three ways to produce it (root and pattern, memory entry, whole word spelled), `--marginal`, E4. Summing over all the analyzer's candidate analyses, and E-L1: not tried | Kept (1.282 to 1.250) |
+| 2.5 Copy route | Not tried | |
+| 2.6 Sound channel | Letters of every input word, as a mean of letter vectors or as hashed letter n-grams (E3). Sound units and rhythm: not tried, the phonetic converter does not exist | No effect |
+| 2.7 Khalil layer | Not tried | |
+| 2.8 LM as diacritizer | Not tried | |
+
+Two things the proposal did not foresee decided most of the progress. The pattern and the
+suffix are written letter by letter instead of chosen from a table (E17, E24), and the
+order inside the slot is prefix, root, pattern, suffix (E28).
+
+On §4: the model as built has 75.5M parameters, not 47M. The baselines do not have the
+same total: the char model has 25.4M, the subword models 41.6M (32k tokens) to 76.2M. On
+§5: M0 and M1 are done, M2 and M3 were tried as above, M4 to M8 are not started.
 
 ---
 
