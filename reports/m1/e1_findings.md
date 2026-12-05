@@ -1588,3 +1588,48 @@ What this does not show:
   on either side.
 - Seeds, learning rate and the missing 64k variant are as in E46 and E47: two seeds at
   41.6M, one seed and no sweep at 75M.
+
+## E49: 64k tokens for the subword baselines
+
+MEGA_PLAN §6 names one more baseline, a 64k BPE model (run B1, "vocab sensitivity"). Both
+tokenizers were rebuilt with 64,000 tokens on the train words of the full split, and one
+model was trained on each with the E42 settings: the same 25.2M backbone, 5,000 steps,
+`--wd 0.8`, learning rate 1.5e-3, seed 0. MorphBPE at 64k is an addition; the plan asks
+for BPE only. FLOPs are counted as in E48, relative to the slot model's 2,376 GFLOPs per
+step.
+
+| Model | Tokens per word, train / val | Parameters | Val BPC | Train BPC, last step | GFLOPs per step | Train time |
+|---|---|---|---|---|---|---|
+| BPE 32k (E42, seed 0; two seeds 1.260) | 1.21 / 1.33 | 41.6M | 1.262 | 0.78 | 1,729 (0.73) | 13 min |
+| BPE 64k | 1.12 / 1.23 | 57.9M | 1.292 | 0.77 | 2,204 (0.93) | 21 min |
+| MorphBPE 32k (E42, seed 0; two seeds 1.236) | 1.80 / 1.75 | 41.6M | 1.235 | 0.78 | 2,625 (1.11) | 19 min |
+| MorphBPE 64k | 1.75 / 1.69 | 57.9M | 1.263 | 0.79 | 3,489 (1.47) | 34 min (see below) |
+| slot (E38, seeds 0 / 1) | 1 | 75.5M | **1.202** / 1.203 | 0.76 | 2,376 (1.00) | 26 min |
+
+**Doubling the vocabulary makes both subword models worse, by 0.030 (BPE) and 0.028
+(MorphBPE), seven and eleven times the seed ranges found at 32k (0.004 and 0.003).** The
+slot model is 0.090 below BPE 64k and 0.061 below MorphBPE 64k. The 64k models fit the train text as
+well as the 32k ones (0.77–0.79); the loss is on val.
+
+BPE 64k is the subword run closest to the slot model in forward FLOPs (0.93 times), which
+E48 did not have. It scores 1.292.
+
+For both tokenizers the smaller vocabulary is better, at both vocabulary sizes MorphBPE
+(shorter tokens) is better than BPE, and the char model (1.201) is better than all four.
+MorphBPE 64k (1.263) is level with BPE 32k (1.260).
+
+The MorphBPE 64k run did not fit in the card's 24 GB with the batch in one piece (367
+tokens of context, a 64k output table): the first attempt ran at 3.4 to 4.8 seconds per
+step and was stopped at step 2,400. The run reported here has each batch of 78 in two
+halves (`--accum 2`), the same step computed in two parts. Its val scores at steps 500
+to 2,000 are within 0.004 of the stopped run's (1.4099 against 1.4128 at step 2,000). Its
+34 minutes include the cost of the split and are not comparable with the other times.
+
+What this does not show:
+
+- One seed and one learning rate per 64k run. The rate is the one chosen at 32k (E43).
+- No vocabulary smaller than 32k was tried. The trend above suggests that a smaller one
+  could be a stronger baseline than the 32k the gate names; that is not tested.
+- Nothing on the held-out split at 64k.
+- The text is 20M training words. A larger vocabulary has fewer examples per token here
+  than it would on more text.

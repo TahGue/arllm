@@ -74,7 +74,7 @@ corpus text or anything derived from it is committed; it stays in `data/raw` and
 
 ## Status
 
-**Where it stands (2 December 2026).** The slot model is compared with a char-level model
+**Where it stands (5 December 2026).** The slot model is compared with a char-level model
 of the same size on Tashkeela, in bits per character (BPC, lower is better):
 
 | Question | Slot | Char | Basis |
@@ -88,7 +88,7 @@ of the same size on Tashkeela, in bits per character (BPC, lower is better):
 
 - The char model is ahead on all text at equal steps; the slot model is ahead at equal
   training time and on root–pattern pairs it has never seen.
-- Subword baselines (E42 to E48): a 32k BPE model, which the Phase 1 gate is defined
+- Subword baselines (E42 to E49): a 32k BPE model, which the Phase 1 gate is defined
   against (MEGA_PLAN §6), scores 1.260 on all text and a 32k MorphBPE model 1.236 (two
   seeds each), against 1.202 for the slot model and 1.201 for the char model at the same
   5,000 steps. A sweep of three learning rates (E43) does not improve either number. On
@@ -96,8 +96,9 @@ of the same size on Tashkeela, in bits per character (BPC, lower is better):
   2.740, against 2.018 for the slot model and 2.068 for the char model. Grown to the
   slot model's 75M parameters (E47, one seed each), the best BPE run scores 1.249 and
   the best MorphBPE run 1.224. In forward FLOPs per step (E48) the slot model lies
-  between the two BPE sizes and below every MorphBPE run. Still open for the gate as
-  written: a second seed and a learning-rate sweep at 75M, and the 64k variant.
+  between the two BPE sizes and below every MorphBPE run. With 64k tokens (E49, one seed
+  each) both get worse: 1.292 and 1.263. Still open for the gate as written: a second
+  seed and a learning-rate sweep at 75M.
 - Not done yet: a human check of the analyzer on Tashkeela.
 
 **Phase 0 (rule engine and tokenizer):** in progress.
@@ -140,6 +141,8 @@ the row says otherwise). Val bits per character, lower is better:
 | MorphBPE 32k, same backbone (E42 and E46, two seeds: 1.235 / 1.237) | 1.236 | 19 min |
 | BPE 32k at 76M parameters, 19 layers (E47, one seed) | 1.249 | 20 min |
 | MorphBPE 32k at 74M parameters, width 768 (E47, one seed) | 1.224 | 24 min |
+| BPE 64k, same backbone (E49, one seed) | 1.292 | 21 min |
+| MorphBPE 64k, same backbone (E49, one seed; batch in two halves) | 1.263 | 34 min |
 
 What we have learned so far:
 
@@ -323,6 +326,11 @@ What we have learned so far:
   times. No subword run reaches the slot model's score at any of these. The counter was
   checked by hand on the BPE model; for the slot model its two GRU layers, which the
   counter does not see, are counted from their shapes (9% of its total).
+- **64k tokens for the subword baselines (E49).** With 64,000 tokens BPE scores 1.292
+  and MorphBPE 1.263, each about 0.03 worse than at 32k, seven or more times the seed
+  range. BPE 64k uses 0.93 times the slot model's forward FLOPs, the closest subword
+  run. For both tokenizers the smaller vocabulary is better, and the char model is
+  better than all four subword runs. One seed each; no vocabulary below 32k was tried.
 
 The full log of runs and findings is in [reports/m1/e1_findings.md](reports/m1/e1_findings.md).
 
