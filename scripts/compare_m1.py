@@ -98,6 +98,7 @@ def load(name: str, vocab: dict[str, int]) -> tuple[torch.nn.Module, dict[str, o
             else None,
             spell_only=a.get("spell_only", False),
             inputs=a.get("inputs", "ids"),
+            no_morph=a.get("no_morph", False),
         )
     else:
         model = CharLM(n_tokens if a["model"] == "bpe" else vocab["chars"], cfg)

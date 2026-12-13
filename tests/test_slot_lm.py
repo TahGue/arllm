@@ -696,3 +696,56 @@ def test_inputs_from_letters_alone() -> None:
     per, per2 = out["per_slot"].reshape(2, 6), out2["per_slot"].reshape(2, 6)
     assert torch.allclose(per[:, :-1], per2[:, :-1], atol=1e-5)
     out["nll"].backward()
+
+
+def test_memory_and_letters_without_the_chain() -> None:
+    """no_morph: a split word is given out by its memory id if it has one, else spelled."""
+    torch.manual_seed(0)
+    model = SlotLM(
+        SlotVocab(7, 5, 3, 4, 9, 20),
+        BackboneConfig(32, 2, 2, max_len=16),
+        d_speller=16,
+        speller="tf",
+        letters="gru",
+        marginal=True,
+        no_morph=True,
+    )
+    assert not hasattr(model, "head_root") and not hasattr(model, "e_part")
+    assert hasattr(model, "head_mem") and hasattr(model, "le_gru")
+    b = toy_batch()
+    g = torch.Generator().manual_seed(1)
+    morph = b["route"] == Route.MORPH
+    half = torch.rand(b["route"].shape, generator=g) < 0.5
+    b["memory"] = torch.where(
+        morph & half, torch.randint(0, 9, b["route"].shape, generator=g), b["memory"]
+    )
+    model.eval()
+    out = model(b, per_slot=True)
+    assert all(float(out[k]) == 0 for k in ("root", "pattern", "prefix", "suffix"))
+    per_parts = sum(out[f"per_{k}"] for k in COMPONENTS)
+    assert per_parts.shape == (12,)
+    assert bool((out["per_marginal"] <= per_parts + 1e-5).all())
+    assert torch.allclose(out["per_slot"].sum(), out["nll"], atol=1e-4)
+
+    # The same batch written as whole words from the start gives the same loss, and the
+    # root, pattern and affix ids never matter.
+    c = model.whole_words(b)
+    assert not bool((c["route"] == Route.MORPH).any())
+    assert bool((c["route"][morph & (b["memory"] >= 0)] == Route.MEMORY).all())
+    assert bool((c["route"][morph & (b["memory"] < 0)] == Route.SOUND).all())
+    for k in ("root", "pattern", "prefix", "suffix"):
+        c[k] = torch.full_like(c[k], -1)
+    out_c = model(c, per_slot=True)
+    assert torch.allclose(out_c["per_slot"], out["per_slot"], atol=1e-5)
+
+    # A memory word can also be spelled; a spelled word has one derivation.
+    inp = {k: v[:, :-1] for k, v in b.items()}
+    tgt = {k: v[:, 1:].reshape(-1, *v.shape[2:]) for k, v in b.items()}
+    h = model.backbone(model.embed(inp)).reshape(-1, 32)
+    via_mem, via_sound = model.alt_logps(h, tgt)
+    route = model.whole_words(tgt)["route"]
+    assert torch.isinf(via_mem).all()
+    assert torch.isfinite(via_sound[route == Route.MEMORY]).all()
+    assert torch.isinf(via_sound[route != Route.MEMORY]).all()
+    model.train()
+    model(b)["nll"].backward()

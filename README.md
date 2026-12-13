@@ -288,13 +288,22 @@ uv run --extra train python scripts/train_m1.py --model slot --steps 5000 --wd 0
 before the analyzer fixes; E38 used the same command with `--out data/interim/slots_v2`
 and trained with `--data data/interim/slots_v2`.
 
-Two options take the root-and-pattern parts out, for the ablation of E50: `--spell-only`
+Three options take the root-and-pattern parts out, for the ablation of E50: `--spell-only`
 has every word written by the letter decoder alone, and `--inputs letters` builds a word's
 input vector from its letters alone. With both, nothing from the analyzer reaches the
 model:
 
 ```powershell
 uv run --extra train python scripts/train_m1.py --model slot --steps 5000 --wd 0.8 --speller tf --spell-only --inputs letters --data data/interim/slots_v2
+```
+
+`--no-morph` keeps the word memory and the letter decoder and drops only the
+root-and-pattern chain: a word the analyzer split is given out by its memory id if it has
+one, and spelled otherwise (`--letters gru` lets spelled words show the backbone their
+letters in order):
+
+```powershell
+uv run --extra train python scripts/train_m1.py --model slot --steps 5000 --wd 0.8 --speller tf --no-morph --letters gru --marginal --canon-aux 0.3 --data data/interim/slots_v2
 ```
 
 ```powershell

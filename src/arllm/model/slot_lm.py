@@ -56,10 +56,16 @@ Two ablations take the root-and-pattern machinery out (E50):
                         and the route shown to the backbone is only "word" or "end of
                         document". With both options nothing from the analyzer reaches the
                         model: a word-level backbone with letters in and letters out.
+    no_morph=True       the word memory and the letter decoder, without the root-and-
+                        pattern chain: a word the analyzer split is given out by its
+                        memory id if it has one, and spelled otherwise. Use with
+                        letters="gru", so that spelled words show the backbone their
+                        letters in order.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import cast
 
@@ -75,16 +81,17 @@ ORDERS = ("pattern_root", "root_pattern", "prefix_root_pattern", "independent", 
 ROOT_FIRST = ("root_pattern", "prefix_root_pattern")
 
 
-LETTERS = ("sound", "mean", "ngram")
+LETTERS = ("sound", "mean", "ngram", "gru")
 """Which input words show the backbone their letters: only SOUND words (M1), every word
-(mean of letter embeddings), or every word through hashed letter n-grams."""
+(mean of letter embeddings), every word through hashed letter n-grams, or only SOUND
+words, read in order by the letter encoder (a GRU in both directions)."""
 NGRAMS = (1, 2, 3, 4)
 INPUTS = ("ids", "letters")
 """What a word's input vector is built from: its root, pattern, affix and memory ids (M1),
 or its letters alone."""
-OUTPUT_HEADS = (
+MORPH_HEADS = (
     "head_pattern", "c_pattern", "c_root", "c_prefix", "norm_second", "norm_prefix",
-    "norm_suffix", "head_root", "head_prefix", "head_suffix", "head_mem",
+    "norm_suffix", "head_root", "head_prefix", "head_suffix",
 )  # fmt: skip
 SPELLERS = ("gru", "tf")
 COMPOSE = ("add", "film", "lowrank")
@@ -190,6 +197,7 @@ class SlotLM(nn.Module):
         out_drop: float = 0.0,
         spell_only: bool = False,
         inputs: str = "ids",
+        no_morph: bool = False,
     ) -> None:
         super().__init__()
         assert inputs in INPUTS, inputs
@@ -202,6 +210,15 @@ class SlotLM(nn.Module):
             and (compose_out, root_mlp, marginal) == ("add", False, False)
         )
         self.spell_only = spell_only
+        # Memory and letters without the chain: no chain option applies either.
+        assert not no_morph or (
+            not spell_only
+            and inputs == "ids"
+            and order == "pattern_root"
+            and (root_head, pattern_head, suffix_head) == ("id", "id", "id")
+            and (compose, compose_out, root_mlp) == ("add", "add", False)
+        )
+        self.no_morph = no_morph
         assert root_head in ROOT_HEADS, root_head
         assert root_head == "id" or (
             root_radicals is not None and order in ("pattern_root", *ROOT_FIRST)
@@ -238,7 +255,7 @@ class SlotLM(nn.Module):
         self.e_char = nn.Embedding(vocab.chars, d, padding_idx=0)
         if letters == "ngram":
             self.e_ngram = nn.Embedding(n_buckets, d)
-        if inputs == "letters":  # letter encoder: a GRU read in both directions
+        if inputs == "letters" or letters == "gru":  # letter encoder: a GRU, both directions
             self.le_emb = nn.Embedding(vocab.chars, d_speller, padding_idx=0)
             self.le_gru = nn.GRU(d_speller, d_speller, batch_first=True, bidirectional=True)
             self.le_out = nn.Linear(2 * d_speller, d)
@@ -334,12 +351,24 @@ class SlotLM(nn.Module):
             nn.init.normal_(self.v_pattern.weight, std=d**-0.5)
         # Modules an ablation never uses are removed, so its parameter count is its own.
         unused = [*(("e_part", "e_mem", "e_char") if inputs == "letters" else ())]
-        unused += OUTPUT_HEADS if spell_only else ()
+        unused += ("e_char",) if letters == "gru" else ()
+        unused += ("e_part",) if no_morph else ()
+        unused += MORPH_HEADS if spell_only or no_morph else ()
+        unused += ("head_mem",) if spell_only else ()
         for name in unused:
             delattr(self, name)
 
     # ---- input -------------------------------------------------------------------------
+    def whole_words(self, b: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+        """no_morph: a word the analyzer split counts as a whole word, with its memory id
+        if it has one and spelled otherwise. Slots of the other routes are unchanged."""
+        route = b["route"]
+        whole = torch.where(b["memory"] >= 0, int(Route.MEMORY), int(Route.SOUND))
+        return {**b, "route": torch.where(route == Route.MORPH, whole, route)}
+
     def embed(self, b: dict[str, torch.Tensor]) -> torch.Tensor:
+        if self.no_morph:
+            b = self.whole_words(b)
         route = b["route"]
         if self.inputs == "letters":
             word = route != Route.EOD
@@ -348,7 +377,7 @@ class SlotLM(nn.Module):
             return out_l
         x = self.e_route(route)
         morph = (route == Route.MORPH).unsqueeze(-1)
-        for k in PARTS:
+        for k in () if self.no_morph else PARTS:
             e, _ = _emb(cast(nn.Embedding, self.e_part[k]), b[k])
             if k == "root" and self.compose != "add":
                 e = self.transform_root(e, b["pattern"])
@@ -356,6 +385,9 @@ class SlotLM(nn.Module):
         e, _ = _emb(self.e_mem, b["memory"])
         x = x + e
         sound = b["sound"]  # B×T×L, PAD = 0
+        if self.letters == "gru":  # spelled-out words, their letters read in order
+            out_g: torch.Tensor = x + self.encode_letters(sound, route == Route.SOUND)
+            return out_g
         n = (sound > 1).sum(-1, keepdim=True).clamp(min=1)
         if self.letters == "ngram":
             out_ng: torch.Tensor = x + self.ngram_pool(sound)
@@ -438,6 +470,8 @@ class SlotLM(nn.Module):
         h = h.reshape(-1, h.shape[-1])
         if self.spell_only:
             return self.forward_spell(h, tgt, per_slot)
+        if self.no_morph:
+            tgt = self.whole_words(tgt)
         route = tgt["route"]
         cap = self.cfg.softcap
         per = F.cross_entropy(softcap(self.head_route(h).float(), cap), route, reduction="none")
@@ -454,6 +488,49 @@ class SlotLM(nn.Module):
             if per_slot:
                 out[f"per_{name}"] = torch.zeros_like(per).index_add(0, where, nll.to(per.dtype))
 
+        if self.no_morph:  # no root-and-pattern chain: its parts cost nothing
+            for k in PARTS:
+                add(k, route == Route.MORPH, per.new_zeros(0))
+        else:
+            self.morph_chain(h, tgt, add)
+        mem = route == Route.MEMORY
+        mem_logits = softcap(self.head_mem(h[mem]).float(), cap)
+        add("memory", mem, F.cross_entropy(mem_logits, tgt["memory"][mem], reduction="none"))
+        snd = route == Route.SOUND
+        add("sound", snd, self.spell_nll(h[snd], tgt["sound"][snd]))
+        out["nll"] = per.sum()
+        if alts or self.marginal:
+            # Every word string can come from several derivations; the canonical one is
+            # scored above. Marginal NLL = -log sum over all of them (always <= canonical).
+            via_mem, via_sound = self.alt_logps(h, tgt)
+            lp = torch.logsumexp(torch.stack([-per, via_mem, via_sound]), 0)
+            out["marginal"] = -lp.sum()
+            if self.marginal:  # train on the marginal likelihood (latent derivation)
+                canon = per
+                per = -lp
+                out["nll"] = out["marginal"]
+                if self.training and self.canon_aux > 0:
+                    # Value: the marginal NLL. Gradient adds the canonical NLL, so the
+                    # canonical route keeps learning even when spelling takes the mass.
+                    aux = self.canon_aux * canon.sum()
+                    out["nll"] = out["nll"] + aux - aux.detach()
+            if per_slot:
+                out["per_marginal"] = -lp
+        out["n_slots"] = torch.tensor(route.numel(), device=h.device)
+        if per_slot:
+            out["per_slot"] = per
+        return out
+
+    def morph_chain(
+        self,
+        h: torch.Tensor,
+        tgt: dict[str, torch.Tensor],
+        add: Callable[[str, torch.Tensor, torch.Tensor], None],
+    ) -> None:
+        """NLL of the parts of every MORPH target, in the chain order; each part's NLL
+        is handed to ``add`` (name, slot mask, NLL of the masked slots)."""
+        route = tgt["route"]
+        cap = self.cfg.softcap
         m = route == Route.MORPH
         hm = h[m]
         p, r, a, s = (tgt[k][m] for k in ("pattern", "root", "prefix", "suffix"))
@@ -516,32 +593,6 @@ class SlotLM(nn.Module):
             add("suffix", m, self.suffix_nll(hs, s))
         else:
             add("suffix", m, ce(self.head_suffix(hs), s))
-        mem = route == Route.MEMORY
-        add("memory", mem, ce(self.head_mem(h[mem]), tgt["memory"][mem]))
-        snd = route == Route.SOUND
-        add("sound", snd, self.spell_nll(h[snd], tgt["sound"][snd]))
-        out["nll"] = per.sum()
-        if alts or self.marginal:
-            # Every word string can come from several derivations; the canonical one is
-            # scored above. Marginal NLL = -log sum over all of them (always <= canonical).
-            via_mem, via_sound = self.alt_logps(h, tgt)
-            lp = torch.logsumexp(torch.stack([-per, via_mem, via_sound]), 0)
-            out["marginal"] = -lp.sum()
-            if self.marginal:  # train on the marginal likelihood (latent derivation)
-                canon = per
-                per = -lp
-                out["nll"] = out["marginal"]
-                if self.training and self.canon_aux > 0:
-                    # Value: the marginal NLL. Gradient adds the canonical NLL, so the
-                    # canonical route keeps learning even when spelling takes the mass.
-                    aux = self.canon_aux * canon.sum()
-                    out["nll"] = out["nll"] + aux - aux.detach()
-            if per_slot:
-                out["per_marginal"] = -lp
-        out["n_slots"] = torch.tensor(route.numel(), device=h.device)
-        if per_slot:
-            out["per_slot"] = per
-        return out
 
     def forward_spell(
         self, h: torch.Tensor, tgt: dict[str, torch.Tensor], per_slot: bool
@@ -597,6 +648,9 @@ class SlotLM(nn.Module):
         neg = torch.full_like(lr[:, 0], float("-inf"))
         if self.spell_only:  # spelling is the only derivation
             return neg, neg
+        if self.no_morph:  # only memory words have a second derivation: spelled
+            tgt = self.whole_words(tgt)
+            route = tgt["route"]
         m = (route == Route.MORPH) & (tgt["memory"] >= 0)
         lm = F.log_softmax(softcap(self.head_mem(h[m]).float(), cap), -1)
         pm = lr[m, int(Route.MEMORY)] + lm.gather(1, tgt["memory"][m, None]).squeeze(1)

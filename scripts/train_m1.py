@@ -217,6 +217,8 @@ def main() -> int:
     ap.add_argument("--order", choices=ORDERS, default="pattern_root", help="MORPH chain order")
     ap.add_argument("--spell-only", action="store_true",
                     help="every word written by the letter decoder alone (E50)")  # fmt: skip
+    ap.add_argument("--no-morph", action="store_true",
+                    help="memory and letter decoder, no root-and-pattern chain (E50)")  # fmt: skip
     ap.add_argument("--inputs", choices=INPUTS, default="ids",
                     help="word input vectors from ids, or from letters alone (E50)")  # fmt: skip
     ap.add_argument("--eval-every", type=int, default=500)
@@ -271,6 +273,7 @@ def main() -> int:
             suffix_chars=suffix_chars(Path(args.data)) if args.suffix_head != "id" else None,
             spell_only=args.spell_only,
             inputs=args.inputs,
+            no_morph=args.no_morph,
         )
         train: SlotData | CharData = SlotData(Path(args.data) / "train.npz")
         val: SlotData | CharData = SlotData(Path(args.data) / "val.npz")
