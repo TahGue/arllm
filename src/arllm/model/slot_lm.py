@@ -45,6 +45,17 @@ One backbone position per word. The next word is predicted by an in-slot chain:
 Each later decision is conditioned on the earlier ones (teacher forcing), so the parts can
 never come from different words. The loss is the exact negative log-likelihood of the
 canonical derivation of each word, in nats.
+
+Two ablations take the root-and-pattern machinery out (E50):
+
+    spell_only=True     every word is written by the letter decoder: route (word or end of
+                        document), then its characters. No root, pattern, affix or memory
+                        head exists.
+    inputs="letters"    a word's input vector is built from its letters alone, by a GRU
+                        read in both directions; no root, pattern, affix or memory table,
+                        and the route shown to the backbone is only "word" or "end of
+                        document". With both options nothing from the analyzer reaches the
+                        model: a word-level backbone with letters in and letters out.
 """
 
 from __future__ import annotations
@@ -68,6 +79,13 @@ LETTERS = ("sound", "mean", "ngram")
 """Which input words show the backbone their letters: only SOUND words (M1), every word
 (mean of letter embeddings), or every word through hashed letter n-grams."""
 NGRAMS = (1, 2, 3, 4)
+INPUTS = ("ids", "letters")
+"""What a word's input vector is built from: its root, pattern, affix and memory ids (M1),
+or its letters alone."""
+OUTPUT_HEADS = (
+    "head_pattern", "c_pattern", "c_root", "c_prefix", "norm_second", "norm_prefix",
+    "norm_suffix", "head_root", "head_prefix", "head_suffix", "head_mem",
+)  # fmt: skip
 SPELLERS = ("gru", "tf")
 COMPOSE = ("add", "film", "lowrank")
 """How a MORPH word's input vector joins root and pattern: their sum, or the pattern also
@@ -170,8 +188,20 @@ class SlotLM(nn.Module):
         compose: str = "add",
         compose_out: str = "add",
         out_drop: float = 0.0,
+        spell_only: bool = False,
+        inputs: str = "ids",
     ) -> None:
         super().__init__()
+        assert inputs in INPUTS, inputs
+        assert inputs == "ids" or (letters == "sound" and compose == "add")
+        self.inputs = inputs
+        # The letter decoder alone: none of the root-and-pattern options applies.
+        assert not spell_only or (
+            order == "pattern_root"
+            and (root_head, pattern_head, suffix_head) == ("id", "id", "id")
+            and (compose_out, root_mlp, marginal) == ("add", False, False)
+        )
+        self.spell_only = spell_only
         assert root_head in ROOT_HEADS, root_head
         assert root_head == "id" or (
             root_radicals is not None and order in ("pattern_root", *ROOT_FIRST)
@@ -208,6 +238,10 @@ class SlotLM(nn.Module):
         self.e_char = nn.Embedding(vocab.chars, d, padding_idx=0)
         if letters == "ngram":
             self.e_ngram = nn.Embedding(n_buckets, d)
+        if inputs == "letters":  # letter encoder: a GRU read in both directions
+            self.le_emb = nn.Embedding(vocab.chars, d_speller, padding_idx=0)
+            self.le_gru = nn.GRU(d_speller, d_speller, batch_first=True, bidirectional=True)
+            self.le_out = nn.Linear(2 * d_speller, d)
         self.backbone = Backbone(cfg)
 
         self.head_route = nn.Linear(d, len(Route), bias=False)
@@ -298,10 +332,20 @@ class SlotLM(nn.Module):
             self.v_pattern = nn.Embedding(vocab.pattern, COMPOSE_RANK * d)
             nn.init.zeros_(self.u_pattern.weight)
             nn.init.normal_(self.v_pattern.weight, std=d**-0.5)
+        # Modules an ablation never uses are removed, so its parameter count is its own.
+        unused = [*(("e_part", "e_mem", "e_char") if inputs == "letters" else ())]
+        unused += OUTPUT_HEADS if spell_only else ()
+        for name in unused:
+            delattr(self, name)
 
     # ---- input -------------------------------------------------------------------------
     def embed(self, b: dict[str, torch.Tensor]) -> torch.Tensor:
         route = b["route"]
+        if self.inputs == "letters":
+            word = route != Route.EOD
+            kind = torch.where(word, int(Route.SOUND), int(Route.EOD))
+            out_l: torch.Tensor = self.e_route(kind) + self.encode_letters(b["sound"], word)
+            return out_l
         x = self.e_route(route)
         morph = (route == Route.MORPH).unsqueeze(-1)
         for k in PARTS:
@@ -321,6 +365,25 @@ class SlotLM(nn.Module):
             pooled = pooled * (route == Route.SOUND).unsqueeze(-1)
         out: torch.Tensor = x + pooled
         return out
+
+    def encode_letters(self, sound: torch.Tensor, word: torch.Tensor) -> torch.Tensor:
+        """One vector per word from its letters alone (B×T×L → B×T×d); zero where not a word.
+
+        The last state of a GRU read left to right and of one read right to left, joined
+        and projected. Sequences are packed, so padding never enters the GRU.
+        """
+        s = sound.reshape(-1, sound.shape[-1])
+        lens = (s > 0).sum(1)
+        ok = word.reshape(-1) & (lens > 0)
+        out = self.le_out.weight.new_zeros(s.shape[0], self.cfg.d_model)
+        if bool(ok.any()):
+            packed = nn.utils.rnn.pack_padded_sequence(
+                self.le_emb(s[ok]), lens[ok].cpu(), batch_first=True, enforce_sorted=False
+            )
+            _, last = self.le_gru(packed)
+            v = self.le_out(torch.cat([last[0], last[1]], -1))
+            out = out.to(v.dtype).index_put((ok.nonzero().squeeze(1),), v)
+        return out.reshape(*sound.shape[:-1], -1)
 
     def transform_root(self, e: torch.Tensor, pattern: torch.Tensor) -> torch.Tensor:
         """The root's vector after its pattern acted on it (identity where there is none)."""
@@ -373,6 +436,8 @@ class SlotLM(nn.Module):
         tgt = {k: v[:, 1:].reshape(-1, *v.shape[2:]) for k, v in b.items()}
         h = self.backbone(self.embed(inp))
         h = h.reshape(-1, h.shape[-1])
+        if self.spell_only:
+            return self.forward_spell(h, tgt, per_slot)
         route = tgt["route"]
         cap = self.cfg.softcap
         per = F.cross_entropy(softcap(self.head_route(h).float(), cap), route, reduction="none")
@@ -478,6 +543,29 @@ class SlotLM(nn.Module):
             out["per_slot"] = per
         return out
 
+    def forward_spell(
+        self, h: torch.Tensor, tgt: dict[str, torch.Tensor], per_slot: bool
+    ) -> dict[str, torch.Tensor]:
+        """spell_only: each target is "a word" or "end of document"; a word is then written
+        character by character by the letter decoder. One derivation per word, so the NLL
+        is exact and equals the marginal. The other components are reported as zero."""
+        word = tgt["route"] != Route.EOD
+        kind = torch.where(word, int(Route.SOUND), int(Route.EOD))
+        logits = softcap(self.head_route(h).float(), self.cfg.softcap)
+        per_route = F.cross_entropy(logits, kind, reduction="none")
+        spelled = self.spell_nll(h[word], tgt["sound"][word]).to(per_route.dtype)
+        per_sound = torch.zeros_like(per_route).index_add(0, word.nonzero().squeeze(1), spelled)
+        per = per_route + per_sound
+        absent = (*PARTS, "memory")
+        out = {"route": per_route.sum(), "sound": per_sound.sum(), "nll": per.sum()}
+        out.update({k: per.new_zeros(()) for k in absent})
+        out["marginal"] = out["nll"]
+        out["n_slots"] = torch.tensor(word.numel(), device=h.device)
+        if per_slot:
+            out.update(per_slot=per, per_marginal=per, per_route=per_route, per_sound=per_sound)
+            out.update({f"per_{k}": torch.zeros_like(per) for k in absent})
+        return out
+
     def root_on_context(self, h: torch.Tensor, r: torch.Tensor, cr: torch.Tensor) -> torch.Tensor:
         """The pattern head's input: the context vector after the chosen root acted on it."""
         if self.compose_out == "film":
@@ -507,6 +595,8 @@ class SlotLM(nn.Module):
         route = tgt["route"]
         lr = F.log_softmax(softcap(self.head_route(h).float(), cap), -1)
         neg = torch.full_like(lr[:, 0], float("-inf"))
+        if self.spell_only:  # spelling is the only derivation
+            return neg, neg
         m = (route == Route.MORPH) & (tgt["memory"] >= 0)
         lm = F.log_softmax(softcap(self.head_mem(h[m]).float(), cap), -1)
         pm = lr[m, int(Route.MEMORY)] + lm.gather(1, tgt["memory"][m, None]).squeeze(1)

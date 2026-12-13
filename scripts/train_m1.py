@@ -32,6 +32,7 @@ from arllm.model.backbone import BackboneConfig
 from arllm.model.slot_lm import (
     COMPOSE,
     COMPOSE_OUT,
+    INPUTS,
     LETTERS,
     ORDERS,
     PARTS,
@@ -214,6 +215,10 @@ def main() -> int:
     ap.add_argument("--canon-aux", type=float, default=0.0, help="with --marginal: weight of "
                     "the canonical NLL added to the gradient")  # fmt: skip
     ap.add_argument("--order", choices=ORDERS, default="pattern_root", help="MORPH chain order")
+    ap.add_argument("--spell-only", action="store_true",
+                    help="every word written by the letter decoder alone (E50)")  # fmt: skip
+    ap.add_argument("--inputs", choices=INPUTS, default="ids",
+                    help="word input vectors from ids, or from letters alone (E50)")  # fmt: skip
     ap.add_argument("--eval-every", type=int, default=500)
     ap.add_argument("--data", default=str(DATA), help="slot arrays folder (build_slots --out)")
     ap.add_argument("--name", default="")
@@ -264,6 +269,8 @@ def main() -> int:
             out_drop=args.out_drop,
             suffix_head=args.suffix_head,
             suffix_chars=suffix_chars(Path(args.data)) if args.suffix_head != "id" else None,
+            spell_only=args.spell_only,
+            inputs=args.inputs,
         )
         train: SlotData | CharData = SlotData(Path(args.data) / "train.npz")
         val: SlotData | CharData = SlotData(Path(args.data) / "val.npz")

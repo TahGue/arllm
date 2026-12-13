@@ -24,6 +24,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from torch.nn.utils.rnn import PackedSequence
 from torch.utils.flop_counter import FlopCounterMode
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -32,10 +33,15 @@ from compare_m1 import load, token_ctx
 from train_m1 import DATA, CharData, SlotData, TokenData
 
 
-def gru_flops(gru: torch.nn.GRU, x: torch.Tensor) -> int:
-    """FLOPs of one GRU layer over a batch-first input, two per multiply-add."""
-    n, length = x.shape[0], x.shape[1]
-    return 2 * 3 * (gru.input_size + gru.hidden_size) * gru.hidden_size * n * length
+def gru_flops(gru: torch.nn.GRU, x: torch.Tensor | PackedSequence) -> int:
+    """FLOPs of one GRU layer, two per multiply-add.
+
+    The input is batch-first and padded (every position counted), or packed (only real
+    positions). A GRU read in both directions counts twice.
+    """
+    steps = int(x.batch_sizes.sum()) if isinstance(x, PackedSequence) else x.shape[0] * x.shape[1]
+    dirs = 2 if gru.bidirectional else 1
+    return 2 * 3 * (gru.input_size + gru.hidden_size) * gru.hidden_size * steps * dirs
 
 
 @torch.no_grad()
@@ -57,7 +63,9 @@ def step_flops(name: str) -> dict[str, float | str]:
     starts = np.random.default_rng(0).integers(0, data.n - t - 1, size=bs)
     total = gru_total = 0
 
-    def hook(mod: torch.nn.Module, inp: tuple[torch.Tensor, ...], _out: object) -> None:
+    def hook(
+        mod: torch.nn.Module, inp: tuple[torch.Tensor | PackedSequence, ...], _out: object
+    ) -> None:
         nonlocal gru_total
         assert isinstance(mod, torch.nn.GRU) and mod.num_layers == 1 and mod.batch_first
         gru_total += gru_flops(mod, inp[0])

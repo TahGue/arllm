@@ -96,6 +96,8 @@ def load(name: str, vocab: dict[str, int]) -> tuple[torch.nn.Module, dict[str, o
             suffix_chars=suffix_chars(Path(a.get("data", str(DATA))))
             if a.get("suffix_head", "id") != "id"
             else None,
+            spell_only=a.get("spell_only", False),
+            inputs=a.get("inputs", "ids"),
         )
     else:
         model = CharLM(n_tokens if a["model"] == "bpe" else vocab["chars"], cfg)

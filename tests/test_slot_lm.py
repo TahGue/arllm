@@ -608,3 +608,91 @@ def test_root_hidden_from_out_mlp() -> None:
     assert torch.allclose(hidden, h + cr + model.out_mlp(torch.cat([h, 0 * cr], -1)))
     model.eval()
     assert not torch.allclose(model.root_on_context(h, r, cr), hidden, atol=1e-4)
+
+
+def test_spell_only_writes_every_word() -> None:
+    """Letter decoder alone: route (word or end of document) plus the word's letters."""
+    torch.manual_seed(0)
+    model = SlotLM(
+        SlotVocab(7, 5, 3, 4, 9, 20),
+        BackboneConfig(32, 2, 2, max_len=16),
+        d_speller=16,
+        speller="tf",
+        spell_only=True,
+    )
+    assert not hasattr(model, "head_root") and not hasattr(model, "head_mem")
+    b = toy_batch()
+    out = model(b, per_slot=True, alts=True)
+    assert torch.allclose(out["route"] + out["sound"], out["nll"], atol=1e-4)
+    assert torch.allclose(out["per_slot"].sum(), out["nll"], atol=1e-4)
+    assert torch.allclose(out["marginal"], out["nll"])
+    assert all(float(out[k]) == 0 for k in ("root", "pattern", "prefix", "suffix", "memory"))
+    per_parts = sum(out[f"per_{k}"] for k in COMPONENTS)
+    assert torch.allclose(per_parts, out["per_slot"], atol=1e-4)
+    out["nll"].backward()
+
+    # The targets' root, pattern, affix and memory ids, and which of the three word routes
+    # a word has, do not enter the loss: only its letters do.
+    c = {k: v.clone() for k, v in b.items()}
+    last = c["route"][:, -1] != Route.EOD
+    for k in ("root", "pattern", "prefix", "suffix", "memory"):
+        c[k][:, -1] = -1
+    c["route"][:, -1] = torch.where(last, int(Route.SOUND), int(Route.EOD))
+    assert torch.allclose(model(c)["nll"], model(b)["nll"], atol=1e-4)
+    c["route"][:, -1] = int(Route.SOUND)  # make the last target a word in both versions
+    d = {k: v.clone() for k, v in c.items()}
+    d["sound"][:, -1, 0] = 19 - d["sound"][:, -1, 0] + 2
+    last_c = model(c, per_slot=True)["per_sound"].reshape(2, 6)[:, -1]
+    last_d = model(d, per_slot=True)["per_sound"].reshape(2, 6)[:, -1]
+    assert not torch.isclose(last_c, last_d, rtol=0, atol=1e-6).any()
+
+    inp = {k: v[:, :-1] for k, v in b.items()}
+    tgt = {k: v[:, 1:].reshape(-1, *v.shape[2:]) for k, v in b.items()}
+    h = model.backbone(model.embed(inp)).reshape(-1, 32)
+    via_mem, via_sound = model.alt_logps(h, tgt)
+    assert torch.isinf(via_mem).all() and torch.isinf(via_sound).all()
+
+
+def test_inputs_from_letters_alone() -> None:
+    """inputs="letters": the backbone sees a word's letters, never its ids or word route."""
+    torch.manual_seed(0)
+    model = SlotLM(
+        SlotVocab(7, 5, 3, 4, 9, 20),
+        BackboneConfig(32, 2, 2, max_len=16),
+        d_speller=16,
+        speller="tf",
+        spell_only=True,
+        inputs="letters",
+    )
+    assert not hasattr(model, "e_part") and not hasattr(model, "e_mem")
+    b = toy_batch()
+    x = model.embed(b)
+    assert x.shape == (2, 7, 32)
+
+    c = {k: v.clone() for k, v in b.items()}
+    word = c["route"] != Route.EOD
+    for k in ("root", "pattern", "prefix", "suffix", "memory"):
+        c[k][:] = -1
+    c["route"] = torch.where(word, int(Route.MEMORY), int(Route.EOD))
+    assert torch.allclose(model.embed(c), x, atol=1e-6)
+    assert torch.allclose(model(c)["nll"], model(b)["nll"], atol=1e-4)
+
+    # Letter order matters (a bag of letters would not see this), and so does padding-free
+    # packing: widening the letter array with PAD changes nothing.
+    i, j = (int(v[0]) for v in word.nonzero(as_tuple=True))
+    d = {k: v.clone() for k, v in b.items()}
+    d["sound"][i, j, 0], d["sound"][i, j, 1] = 5, 6
+    e = {k: v.clone() for k, v in d.items()}
+    e["sound"][i, j, 0], e["sound"][i, j, 1] = 6, 5
+    assert not torch.allclose(model.embed(d)[i, j], model.embed(e)[i, j], atol=1e-6)
+    wide = {**b, "sound": torch.nn.functional.pad(b["sound"], (0, 3))}
+    assert torch.allclose(model.embed(wide), x, atol=1e-6)
+
+    # Causal: the last word's letters do not change earlier losses.
+    out = model(b, per_slot=True)
+    f = {k: v.clone() for k, v in b.items()}
+    f["sound"][:, -1, 0] = 19 - f["sound"][:, -1, 0] + 2
+    out2 = model(f, per_slot=True)
+    per, per2 = out["per_slot"].reshape(2, 6), out2["per_slot"].reshape(2, 6)
+    assert torch.allclose(per[:, :-1], per2[:, :-1], atol=1e-5)
+    out["nll"].backward()
