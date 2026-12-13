@@ -1,7 +1,7 @@
 # Design: the slot network (experimental)
 
 - **Status:** proposal for experiments (not an ADR yet; each module becomes one when it wins).
-  What has been tried is in §0, added 2026-12-05; the rest of the document is the proposal
+  What has been tried is in §0, added 2026-12-05 (E50 added 2026-12-13); the rest is the proposal
   as written on 2026-11-28. The model as built is in ADR-005.
 - **Date:** 2026-11-28
 - **Builds on:** MEGA_PLAN §2–§3 (WordSlot, routes, in-slot decoder), research report
@@ -13,7 +13,7 @@ each idea is one flag and one ablation. Every module is grounded in how Arabic w
 
 ---
 
-## 0. What has been tried (5 December 2026)
+## 0. What has been tried (13 December 2026)
 
 Experiments are the sections of `reports/m1/e1_findings.md`. "Unseen pairs" are val words
 whose root–pattern pair was removed from training; scores are bits per character.
@@ -32,6 +32,10 @@ whose root–pattern pair was removed from training; scores are bits per charact
 Two things the proposal did not foresee decided most of the progress. The pattern and the
 suffix are written letter by letter instead of chosen from a table (E17, E24), and the
 order inside the slot is prefix, root, pattern, suffix (E28).
+
+E50 took the root-and-pattern chain out of the model as built and kept the word memory
+and the letter decoder: 1.259 against 1.202 on all text, 2.261 against 2.018 on unseen
+pairs. With every word spelled by the letter decoder: 1.277.
 
 On §4: the model as built has 75.5M parameters, not 47M. The baselines do not have the
 same total: the char model has 25.4M, the subword models 41.6M (32k tokens) to 76.2M. On

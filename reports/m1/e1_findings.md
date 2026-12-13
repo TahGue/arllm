@@ -1639,3 +1639,149 @@ What this does not show:
 - Nothing on the held-out split at 64k.
 - The text is 20M training words. A larger vocabulary has fewer examples per token here
   than it would on more text.
+
+## E50: the slot model without its root-and-pattern parts
+
+The best slot model writes the pattern and the suffix letter by letter and can spell any
+whole word, so it was open how much of its score comes from the root-and-pattern parts and
+how much a word-level backbone with a letter decoder reaches without them. Three models
+answer this. Each keeps the slot model's backbone (25.2M parameters, 256 words of context,
+batch 64), its letter decoder (a transformer of 3 layers and width 256, started from the
+word's backbone state) and the settings of E38 (5,000 steps, `--wd 0.8`, seed 0), and
+takes parts away:
+
+- **Memory + letters** (`--no-morph --letters gru --marginal --canon-aux 0.3`). The
+  root-and-pattern chain is removed and the rest is kept. A word is given out by its
+  memory id if it is one of the 30,000 most frequent training words, and spelled by the
+  letter decoder otherwise. A memory word can also be spelled, and the two ways are summed
+  as in the slot model. The backbone sees a memory word by its id and a spelled word
+  through its letters, read in both directions by a GRU. Nothing from the analyzer is
+  used. 89.0% of training words are given out by id and 11.0% are spelled (81.8% and 18.2%
+  on val).
+- **Letters out, ids in** (`--spell-only`). Every word is spelled by the letter decoder;
+  no root, pattern, affix or memory head exists. The backbone still sees each word as the
+  slot model does, by its route and its root, pattern, affix and memory ids.
+- **Letters out, letters in** (`--spell-only --inputs letters`). The same, and the
+  backbone sees each word only through its letters (the GRU above). Nothing from the
+  analyzer is used.
+
+The chain was moved into its own method for this. The saved slot model of E38 scores
+exactly as recorded after the move (1.201678).
+
+### All text
+
+Models trained on the full split. FLOPs are counted as in E48, relative to the slot model.
+
+| Model | Parameters | Val BPC | Train BPC, last step | GFLOPs per step | Train time |
+|---|---|---|---|---|---|
+| slot (E38, seeds 0 / 1) | 75.5M | **1.202** / 1.203 | 0.76 | 2,376 (1.00) | 26 min |
+| memory + letters | 59.8M | 1.259 | 0.80 | 2,165 (0.91) | 30 min |
+| letters out, ids in | 48.2M | 1.277 | 0.87 | 1,655 (0.70) | 13 min |
+| letters out, letters in | 29.1M | 1.306 | 0.92 | 1,831 (0.77) | 21 min |
+| char (seed 0; three seeds 1.201) | 25.4M | 1.194 | 0.83 | 9,101 (3.83) | 38 min |
+| BPE 32k (E42, seed 0; two seeds 1.260) | 41.6M | 1.262 | 0.78 | 1,729 (0.73) | 13 min |
+| MorphBPE 32k (E42, seed 0; two seeds 1.236) | 41.6M | 1.235 | 0.78 | 2,625 (1.11) | 19 min |
+
+**Without the root-and-pattern chain the model scores 1.259, 0.057 worse than the slot
+model and level with BPE 32k (1.260).** With every word spelled it scores 1.277 (0.075
+worse than the slot model), and 1.306 when the backbone also sees only letters (0.104
+worse). Each step is many times the seed ranges measured so far (0.001 for the slot model,
+0.004 for BPE). The three models also fit the training text less well than the slot model
+(0.80 to 0.92 against 0.76), so the loss is not only on val.
+
+The same val words by how the slot data routes them, for the models above (bits per
+character; the same words for every model):
+
+| Group | Words | Share of characters | slot | memory + letters | letters out, ids in | letters out, letters in | char | BPE 32k | MorphBPE 32k |
+|---|---|---|---|---|---|---|---|---|---|
+| MORPH, word in memory | 75,965 | 44.2% | **0.868** | 0.905 | 0.956 | 0.982 | 0.907 | 0.910 | 0.886 |
+| MORPH, word not in memory | 37,495 | 25.0% | 1.672 | 1.811 | 1.797 | 1.835 | **1.612** | 1.810 | 1.771 |
+| MEMORY | 115,186 | 28.1% | 1.153 | 1.167 | 1.170 | 1.193 | **1.149** | 1.183 | 1.153 |
+| SOUND | 5,060 | 2.7% | 2.815 | 2.889 | 2.847 | 2.887 | **2.510** | 2.780 | 2.843 |
+| all words | 233,706 | 100% | 1.202 | 1.259 | 1.277 | 1.306 | **1.195** | 1.262 | 1.235 |
+
+Of the 0.057 between the slot model and memory + letters, 0.034 comes from MORPH words
+that are not in the memory, which the model without the chain has to spell (1.811 against
+1.672), 0.017 from MORPH words that are in the memory (0.905 against 0.868), and 0.006
+from the words the slot model also gives out by memory id or spells. On MORPH words in the
+memory the slot model is ahead of every other model in the table; on words not in the
+memory the char model is ahead of it by 0.06. Memory + letters is within 0.005 of BPE 32k
+on both MORPH groups.
+
+Between model kinds the groups are not cut at exactly the same place: the cost of ending a
+word falls on that word for the char model and on the next word for the subword models
+(E44). The slot model and the three models of this experiment are cut alike.
+
+### Unseen root–pattern pairs
+
+The same three models trained on the held-out split of E41 (1,861 root–pattern pairs
+removed from training), scored on the same val words as E41 and E44. Full table:
+`reports/m1/e50_heldout.md`.
+
+| Model trained without the pairs | Unseen pairs (8,709 words) | Rare words on seen pairs (31,849) | All words (233,706) |
+|---|---|---|---|
+| slot (E41) | **2.018** | 1.716 | 1.243 |
+| memory + letters | 2.261 | 1.847 | 1.315 |
+| letters out, ids in | 2.300 | 1.849 | 1.330 |
+| letters out, letters in | 2.314 | 1.884 | 1.360 |
+| char (E41) | 2.068 | **1.650** | **1.242** |
+| BPE 32k (E44) | 2.564 | 1.854 | 1.337 |
+| MorphBPE 32k (E44) | 2.740 | 1.830 | 1.328 |
+
+The same words under the models trained on the full split, which saw the pairs:
+
+| Model trained with the pairs | Unseen pairs | Rare words on seen pairs | All words |
+|---|---|---|---|
+| slot (E38) | 1.322 | 1.699 | 1.202 |
+| memory + letters | 1.414 | 1.838 | 1.259 |
+| letters out, ids in | 1.452 | 1.830 | 1.277 |
+| letters out, letters in | 1.484 | 1.866 | 1.306 |
+| char | **1.318** | **1.640** | **1.195** |
+| BPE 32k (E42) | 1.400 | 1.848 | 1.262 |
+| MorphBPE 32k (E42) | 1.366 | 1.817 | 1.235 |
+
+**On words with an unseen root–pattern pair the three models score 2.26 to 2.31: 0.24 to
+0.30 worse than the slot model, 0.19 to 0.25 worse than the char model, and 0.25 to 0.30
+better than BPE.** All three spell these words (none is in the memory once its pair is
+removed from training). On rare words whose pair was seen, the model without the chain is
+0.13 worse than the slot model (1.847 against 1.716) and within 0.01 of BPE (1.854).
+
+### What follows
+
+- With the word memory, the letter decoder, the summed derivations and the training
+  settings held the same, the root-and-pattern chain is worth 0.057 on all text, 0.13 on
+  rare words and 0.24 on words with an unseen pair. It is what moves the word-level model
+  from the level of BPE 32k (1.259) to the level of the char model (1.202 against 1.201).
+- A word-level backbone with this letter decoder alone does not reach the slot model. The
+  reading given before this experiment, that the working model is mostly a word-level
+  backbone with a letter decoder, is not supported.
+- The word memory adds less than the chain: 0.018 between letters out, ids in and memory +
+  letters. These two models also differ in what the backbone sees, so this is not a clean
+  measure of the memory alone.
+- Ids as input are worth 0.029 when every word is spelled (1.277 against 1.306), at 19M
+  more parameters.
+
+What this does not show:
+
+- One seed per model. The differences are 0.018 to 0.104; the seed ranges measured for
+  other models at these settings are 0.001 to 0.012.
+- One letter decoder, of 3 layers and width 256 (2.7M parameters). A larger decoder
+  was not tried, so the result is what the chain adds over a decoder of this size. The
+  char model, which spends its whole backbone on every character, is level with the slot
+  model on all text and ahead of it on rare words.
+- No equal-parameter version. The slot model has 15.7M more parameters than memory +
+  letters, in the tables, heads and small networks of the chain. A model without the
+  chain given the same count (a larger memory or decoder) was not tried.
+- The chain is removed on both sides at once: its heads on the output side and the root,
+  pattern and affix ids on the input side. Which side carries the 0.057 is not separated.
+- Memory + letters shows the backbone the letters of spelled words through a GRU read in
+  both directions; the slot model shows the letters of its SOUND words as a mean of letter
+  vectors. The slot model was not rerun with the GRU; its SOUND words are 2.2% of val
+  words.
+- Memory + letters used 22.5 GB of the card's 24 GB and took 30 and 33 minutes; its time
+  is a single run close to the memory limit and is not a speed measurement.
+- None of the plan's ablations F1 to F5 is this one (F2 removes the word memory and keeps
+  the chain). They remain open.
+- The roots are the analyzer's (about 95% right on the Quranic corpus, not checked by a
+  person on this text), 20M training words, val of 23 documents, as in every experiment
+  here.

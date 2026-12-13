@@ -89,7 +89,7 @@ No license has been chosen for this repository yet (open decision D3 in MEGA_PLA
 
 ## Status
 
-**Where it stands (5 December 2026).** The slot model is compared with a char-level model
+**Where it stands (13 December 2026).** The slot model is compared with a char-level model
 with the same backbone on Tashkeela, in bits per character (BPC, lower is better):
 
 | Question | Slot | Char | Basis |
@@ -110,9 +110,12 @@ with the same backbone on Tashkeela, in bits per character (BPC, lower is better
   model is ahead of every subword run.
 - The model that reaches these scores writes the pattern and the suffix letter by letter.
   Choosing them from a table, as first planned, was worse (E17, E24).
-- Not run yet: a model with the same word-level backbone and the letter decoder alone (no
-  root, pattern or memory), which would show how much the root-and-pattern part adds; the
-  plan's ablations; training on more than 20M of the 67M training words.
+- What the root-and-pattern part adds (E50, one seed per model): the same model without
+  it, with the word memory and the letter decoder kept, scores 1.259 on all text against
+  1.202, level with BPE 32k, and 2.261 against 2.018 on words with an unseen root–pattern
+  pair. With every word spelled by the letter decoder it scores 1.277. The letter decoder
+  has one size (3 layers, width 256); a larger one was not tried.
+- Not run yet: the plan's ablations; training on more than 20M of the 67M training words.
 - Not done yet: a human check of the analyzer on Tashkeela.
 
 **Gates (MEGA_PLAN §5 and §6), as measured so far.** Phase 1, the slot model against the
@@ -124,7 +127,7 @@ with the same backbone on Tashkeela, in bits per character (BPC, lower is better
 | New words and broken plurals: 10 points of accuracy above BPE | Accuracy is not measured and the plurals set is not built. In bits per character on words with an unseen root–pattern pair: slot 2.018, BPE 2.564 (one seed each) | Not measured as defined |
 | Half of BPE's positions or fewer | 0.83 of BPE 32k's positions on the training text, 0.75 on val | Not met, and out of reach with one position per word on this text |
 | Characters per second at least 0.7 of BPE's | 0.50 of the BPE model with the same backbone (26 min against 13), 0.65 to 0.77 of the two at equal parameters (17 and 20 min) | Not met with the same backbone, borderline at equal parameters. Single timed runs |
-| Ablations F1 to F5 and the morpheme-sequence model M0 | Not run. MorphBPE (E42) is the nearest run to M0 | Open |
+| Ablations F1 to F5 and the morpheme-sequence model M0 | Not run. MorphBPE (E42) is the nearest run to M0. E50 takes out the root-and-pattern chain, which is not one of the plan's ablations: 1.259 against 1.202 | Open |
 
 Phase 0, which has not been reviewed (the M1 prototype was started before it):
 
@@ -182,6 +185,9 @@ the row says otherwise). Val bits per character, lower is better:
 | MorphBPE 32k at 74M parameters, width 768 (E47, one seed) | 1.224 | 24 min |
 | BPE 64k, same backbone (E49, one seed) | 1.292 | 21 min |
 | MorphBPE 64k, same backbone (E49, one seed; batch in two halves) | 1.263 | 34 min |
+| Slot model without the root-and-pattern chain: word memory and letter decoder (E50, one seed) | 1.259 | 30 min |
+| Every word spelled by the letter decoder, ids as input (E50, one seed) | 1.277 | 13 min |
+| Every word spelled by the letter decoder, letters as input (E50, one seed) | 1.306 | 21 min |
 
 What we have learned so far, in short. One paragraph per experiment is in
 [reports/m1/README.md](reports/m1/README.md), the full log in
@@ -206,6 +212,13 @@ What we have learned so far, in short. One paragraph per experiment is in
 - **What is left of the factoring** is the prefix and the root as table entries, chosen in
   the order prefix, root, pattern, suffix (E28), with the chosen root reshaping the input
   of the pattern step (E32 to E36).
+- **The root-and-pattern chain is what puts the word-level model ahead of BPE (E50).**
+  Taking it out and keeping the word memory and the letter decoder costs 0.057 on all
+  text (1.259, the level of BPE 32k), 0.13 on rare words and 0.24 on words with an unseen
+  root–pattern pair. With every word spelled by the letter decoder the model scores
+  1.277. The char model reaches the slot model's score without any of these parts, at
+  3.8 times the forward FLOPs. One seed per model and one letter decoder size; the model
+  without the chain was not given the slot model's parameter count.
 - **What did not help:** the letters of every word as input (E3); a root head that ignores
   the pattern, and mixes of two root heads (E7 to E9, E11, E13, E15); a second root head
   (E27); the pattern transforming the root's input vector (E31); another learning rate

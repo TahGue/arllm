@@ -75,8 +75,10 @@ starts at the last root letter's marks.
 - **Every result depends on the analyzer's roots:** about 95% right on the Quranic corpus,
   not checked by a person on Tashkeela.
 - **Pattern and suffix as table entries, the centre of the original design, are not used
-  by the best model.** What remains of the factoring is the prefix and the root. How much
-  that adds over a word-level backbone with the letter decoder alone has not been
-  measured.
+  by the best model.** What remains of the factoring is the prefix and the root.
+- **What the chain adds was measured afterwards (E50).** The same model without the
+  chain, with the word memory and the letter decoder kept, scores 1.259 against 1.202
+  on all text and 2.261 against 2.018 on words with an unseen root–pattern pair. One
+  seed each, one letter decoder size.
 - When the generator exists, points 1, 3 and 7 are decided again, and the pattern can
   become a grammatical one.
