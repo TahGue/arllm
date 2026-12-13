@@ -1785,3 +1785,207 @@ What this does not show:
 - The roots are the analyzer's (about 95% right on the Quranic corpus, not checked by a
   person on this text), 20M training words, val of 23 documents, as in every experiment
   here.
+
+## E51: the whole training text in place of 20M words
+
+Every run so far was trained on 20.1M tokens of the Tashkeela training documents. Here the
+slot model of E38 and the char model are trained on all of them, with nothing else changed:
+5,000 steps, `--wd 0.8`, seed 0, the same batch and context.
+
+### The data
+
+`build_slots.py` reads the training documents in the order of their ids, cuts each at 1M
+tokens and stops at 20M. The 20M set is therefore the first 300 documents: all 268 modern
+ones (973,179 tokens) and the first 32 of the 80 classical ones, 10 of them cut at 1M
+tokens. The whole text (`--train-words` and `--doc-cap` set above the size of the corpus,
+written to `data/interim/slots_v2_all`) adds the 7.1M tokens that were cut away and the
+other 48 classical documents (44.9M tokens). Everything added is classical.
+
+| | 20M set (`slots_v2`) | Whole text (`slots_v2_all`) |
+|---|---|---|
+| Training documents | 300 | 348 |
+| Training tokens | 20,143,922 | 72,151,368 |
+| Training characters | 147.4M | 530.2M |
+| Modern text, share of the tokens | 4.8% | 1.3% |
+| Passes over the text in 5,000 steps | 4.1 | 1.1 |
+| Roots / patterns / prefixes / suffixes | 4,044 / 2,547 / 115 / 2,563 | 4,591 / 3,280 / 144 / 3,715 |
+| Word memory | 30,000 | 30,000 |
+| Train routes: root and pattern / memory / spelled | 55.1% / 44.4% / 0.6% | 54.7% / 44.9% / 0.5% |
+| Val routes | 48.6% / 49.3% / 2.2% | 48.6% / 49.2% / 2.2% |
+| Slot model parameters | 75.5M | 78.7M |
+
+A token is an Arabic word or one non-Arabic character; the split file counts 67.6M words in
+the same documents. Val is unchanged: the same 23 documents, each cut at 30,000 tokens,
+233,911 tokens in all. 17 of them are modern (28% of the val characters) and 6 are
+classical (72%).
+
+In 5,000 steps a model sees 81.9M word positions, which is 4.1 passes over the 20M set
+and 1.1 over the whole text. The classical text gets about the same number of positions
+either way (78M and 81M), spread over 3.7 times as much text (71.2M tokens against
+19.2M). The modern text is seen 3.6 times less often (1.1M positions against 4.0M).
+
+The build took 17 minutes; 355,000 word forms were new to the analyzer. The memory size
+(30,000 words) and the lowest count for a root, pattern or affix to get an id (5) were
+kept. The routing of val barely changes: every val word on the root-and-pattern route
+stays on it, 173 spelled words join it, 846 memory words become spelled words (the 30,000
+most frequent words are now more classical) and 663 go the other way. 81.1% of val words
+have a memory id, against 81.8%.
+
+### Results
+
+Val BPC on all val text, and on the modern and the classical val documents apart (the
+same words for every model; for the 20M models these two columns are seed 0):
+
+| Model | Training text | Parameters | Val BPC | Modern val documents | Classical val documents | Train BPC, last 100 steps | Train time |
+|---|---|---|---|---|---|---|---|
+| slot (E38, seeds 0 / 1) | 20M | 75.5M | 1.202 / 1.203 | 1.538 | 1.071 | 0.76 | 26 min |
+| slot | whole | 78.7M | **1.179** | 1.624 | **1.005** | 0.83 | 37 min (see below) |
+| char (seed 0; three seeds 1.201) | 20M | 25.4M | 1.194 | **1.512** | 1.071 | 0.83 | 38 min |
+| char | whole | 25.4M | 1.196 | 1.622 | 1.032 | 0.87 | 39 min |
+
+**With the whole text the slot model scores 1.179, 0.023 better than on 20M words; the
+char model scores 1.196, 0.002 worse. The slot model is 0.018 ahead at equal steps, one
+seed each.** On the 20M set the two were level (1.202 and 1.201 as means of two and three
+seeds; the char model's seeds span 0.012, the slot model's 0.001).
+
+The number for all val text hides two opposite moves. **Both models get better on the
+classical val documents (the slot model by 0.066, the char model by 0.040) and worse on
+the modern ones (by 0.087 and 0.110).** In bits per character of all val text that is
+0.047 and 0.029 gained on classical text, and 0.024 and 0.031 lost on modern text. The
+slot model gains more where both gain and loses less where both lose. On the classical
+documents it is now 0.026 ahead of the char model (they were level); on the modern ones
+the two are now level (the char model was 0.026 ahead).
+
+Train BPC over the last 100 steps is 0.83 and 0.87, against 0.76 and 0.83 on the 20M set.
+With 1.1 passes about a third of the positions in those steps are new to the model, against
+2% on the 20M set. The gap to val is 0.35 and 0.32, against 0.44 and 0.36.
+
+By document, with the share of each document's Arabic words that lie in a run of 8 words
+also found in the training text (explained in the next section):
+
+| Classical val document | Tokens | In a shared run, 20M / whole | slot, 20M → whole | char, 20M → whole |
+|---|---|---|---|---|
+| الآحاد والمثاني | 30,000 | 24.8% / 36.7% | 1.278 → 1.139 | 1.250 → 1.150 |
+| البحر الرائق شرح كنز الدقائق | 30,000 | 5.0% / 20.0% | 0.978 → 0.919 | 0.996 → 0.952 |
+| العناية شرح الهداية | 30,000 | 8.3% / 27.9% | 0.909 → 0.874 | 0.934 → 0.916 |
+| طلبة الطلبة | 30,000 | 4.1% / 5.4% | 1.270 → 1.155 | 1.227 → 1.167 |
+| متن سلم الوصول إلى علم الأصول | 3,798 | 0.3% / 0.3% | 2.067 → 2.137 | 1.954 → 2.031 |
+| معين الحكام فيما يتردد بين الخصمين من الأحكام | 29,796 | 6.6% / 65.6% | 0.908 → 0.883 | 0.933 → 0.924 |
+
+Five of the six get better under both models; the short one gets worse under both. All 17
+modern val documents get worse under the char model and 16 under the slot model.
+
+The classical val documents by how the 20M build routes each word:
+
+| Group (classical val documents) | Words | slot, 20M → whole | char, 20M → whole |
+|---|---|---|---|
+| Root and pattern, word in memory | 62,309 | 0.851 → **0.808** | 0.890 → 0.860 |
+| Root and pattern, word not in memory | 22,560 | 1.590 → 1.518 | 1.536 → **1.498** |
+| Memory | 66,501 | 0.975 → **0.895** | 0.969 → 0.923 |
+| Spelled | 2,224 | 2.793 → 2.307 | 2.377 → **2.089** |
+| All | 153,594 | 1.071 → **1.005** | 1.071 → 1.032 |
+
+The slot model gains more than the char model in every group. Which model is ahead in
+which group is as in E50: the slot model on words that are in the memory, the char model
+on the others.
+
+The slot model's loss by part, in bits per character of all val text: memory 0.290 to
+0.275, root 0.453 to 0.443, route 0.119 to 0.114, pattern 0.137 to 0.134, prefix 0.110 to
+0.109; suffix and spelled words do not move. These are the parts of each word's main
+derivation and add up to 1.268 and 1.234, more than the val BPC, which sums a word's
+probability over its derivations.
+
+Val BPC during training:
+
+| Step | slot, 20M | slot, whole | char, 20M | char, whole |
+|---|---|---|---|---|
+| 1,000 | 1.404 | 1.441 | 1.481 | 1.582 |
+| 2,000 | 1.349 | 1.347 | 1.369 | 1.407 |
+| 3,000 | 1.309 | 1.337 | 1.337 | 1.359 |
+| 4,000 | 1.300 | 1.294 | 1.323 | 1.339 |
+| 4,500 | 1.244 | 1.236 | 1.267 | 1.269 |
+| 5,000 | 1.202 | 1.179 | 1.194 | 1.196 |
+
+For most of the run the whole-text models are level with or behind their 20M versions.
+The slot model is ahead of its own from step 4,000, by 0.007 there and 0.023 at the end;
+the char model is within 0.002 of its own from step 4,500. The learning rate falls to
+zero over the last 1,000 steps, where all four models gain most, so the result at the
+last step depends on this schedule.
+
+### Text shared between val and training documents
+
+Classical books quote one another, and the added documents include a second commentary on
+the book that one val document comments on (كنز الدقائق). Some of the gain could come
+from val text that is now found word for word in the training text. This was counted: a
+val word is in a shared run if it lies inside 8 consecutive Arabic words that also occur
+in the training text, compared without diacritics and with punctuation left out.
+
+The share of classical val words in a shared run rises from 9.4% with the 20M set to
+30.9% with the whole text (per document in the table above); for modern val words it is
+12.6% and 14.5%. Val BPC on the classical val documents by this grouping:
+
+| Classical val text | Share of its characters | slot, 20M → whole | char, 20M → whole |
+|---|---|---|---|
+| In a run shared with the 20M set | 8.2% | 0.730 → 0.718 | 0.788 → 0.783 |
+| In a run shared only with the added text | 22.1% | 0.927 → 0.881 | 0.952 → 0.934 |
+| In no shared run | 69.7% | 1.157 → 1.079 | 1.142 → 1.092 |
+| All | 100% | 1.071 → 1.005 | 1.071 → 1.032 |
+
+**The gain is not mainly on the shared text.** Of the slot model's 0.066 on classical val
+text, 0.055 is on words in no shared run, 0.010 on words whose run is shared only with the
+added text and 0.001 on the rest; of the char model's 0.040, 0.035, 0.004 and 0.000. Text
+in shared runs is easier for every model, also for the 20M models that never saw the
+added documents (0.93 and 0.95 against 1.16 and 1.14).
+
+On the modern val documents, 12.3% of the characters are in runs shared with the 20M set.
+They get worse by 0.16 (slot, 0.818 to 0.975) and 0.14 (char, 0.915 to 1.056), more than
+the modern text in no shared run (0.08 and 0.11).
+
+### Training time
+
+The slot run took 37 minutes against 26 on the 20M set. The cause is not the model or the
+data: forward FLOPs per step are the same (2,377 against 2,376 GFLOPs, counted as in E48;
+9,101 for both char models), drawing a batch takes 2.4 ms from either data set, and 300
+steps of the same run repeated afterwards went at 32 seconds per 100 steps, against 42 in
+the run itself and 30 for the 20M configuration on the same afternoon. The 37 minutes
+include some other load on the machine and are not a speed measurement; at 32 seconds per
+100 steps the run takes 27 minutes. What the other load was is not known.
+
+### What follows
+
+- Trained on the whole text for the same 5,000 steps, the slot model is ahead of the char
+  model on all val text (1.179 against 1.196); on the 20M set the two were level at 5,000
+  steps. The lead is on the classical val documents (1.005 against 1.032); on the modern
+  ones the two are level.
+- 3.7 times as much classical text at the same number of training positions is worth
+  0.066 to the slot model and 0.040 to the char model on classical val text. Most of that
+  is on text that is not shared word for word with the training documents.
+- Both models lose about 0.1 on modern val text when its share of the training text falls
+  from 4.8% to 1.3%. Modern text is 28% of the val characters, so the val number depends
+  on the mix of the training text as well as on its amount.
+
+What this does not show:
+
+- One seed per model. The 0.018 between the two models is 1.5 times the char model's seed
+  range on the 20M set (0.012, three seeds); the 0.023 the slot model gains is many times
+  its own (0.001, two seeds).
+- One schedule: 5,000 steps, which is 1.1 passes. On the 20M set the char model moved
+  ahead with 7,500 steps (1.171 against 1.182, E39 and E40); a longer run on the whole
+  text was not made, and the whole-text models are behind their 20M versions for most of
+  these 5,000 steps.
+- The amount of text and its mix change together. A run with the whole classical text and
+  the modern text kept at its former share of the positions was not made, so the 0.023
+  and the 0.002 are not the effect of more text alone.
+- Val is 23 documents, 6 of them classical, and at least one of those comments on a book
+  that an added training document also comments on. The count of shared 8-word runs finds
+  only text repeated word for word; how close the val documents are to the added ones in
+  subject and wording is not measured.
+- Whether the gap that remains between train and val comes from text the model has seen
+  before or from the difference between documents is not separated.
+- The memory size, the lowest count for an id, weight decay and dropout are the ones
+  chosen on the 20M set. The slot model has 3.2M more parameters than on the 20M set,
+  from the larger tables.
+- No subword baseline, none of the E50 models and no held-out split on the whole text.
+- The slot run's time is not a measurement (above).
+- The roots are the analyzer's (about 95% right on the Quranic corpus, not checked by a
+  person on this text), now also for the 355,000 word forms it had not seen.

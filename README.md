@@ -90,19 +90,26 @@ No license has been chosen for this repository yet (open decision D3 in MEGA_PLA
 ## Status
 
 **Where it stands (13 December 2026).** The slot model is compared with a char-level model
-with the same backbone on Tashkeela, in bits per character (BPC, lower is better):
+with the same backbone on Tashkeela, in bits per character (BPC, lower is better). Both
+are trained on 20M words unless the row says otherwise:
 
 | Question | Slot | Char | Basis |
 |---|---|---|---|
 | All text, 5,000 steps | 1.202 (26 min) | 1.201 (38 min) | means of 2 and 3 seeds; not separated |
 | All text, 7,500 steps | 1.182 (39 min) | **1.171** (57 min) | one seed each |
 | All text, equal training time (38–39 min) | **1.182** | 1.194 | one seed each |
+| All text, 5,000 steps, trained on the whole text (72M tokens, E51) | **1.179** | 1.196 | one seed each |
 | Words on root–pattern pairs never seen in training | **2.008** | 2.044 | 3 seeds each, no overlap; old slot data |
 | The same test on the rebuilt slot data (E41) | **2.018** | 2.068 | one seed each; other held-out pairs |
 | Rare words on seen pairs | 1.733 | **1.664** | 3 seeds each; old slot data |
 
-- The char model is ahead on all text at equal steps; the slot model is ahead at equal
-  training time and on root–pattern pairs it has never seen.
+- Trained on 20M words, the two are level at 5,000 steps and the char model is ahead at
+  7,500; the slot model is ahead at equal training time and on root–pattern pairs it has
+  never seen.
+- Trained on the whole text for 5,000 steps (E51, one seed each), the slot model is 0.018
+  ahead. The added text is all classical: both models get better on the classical val
+  documents (slot 1.071 to 1.005, char 1.071 to 1.032) and worse on the modern ones
+  (1.538 to 1.624 and 1.512 to 1.622), which are 28% of the val characters.
 - Subword baselines (E42 to E49): the slot model (1.202) is ahead of BPE and MorphBPE at
   32k tokens (1.260 and 1.236, two seeds each), at 64k (1.292 and 1.263) and at its own
   parameter count (1.249 and 1.224), with forward FLOPs on either side of its own. On
@@ -115,7 +122,8 @@ with the same backbone on Tashkeela, in bits per character (BPC, lower is better
   1.202, level with BPE 32k, and 2.261 against 2.018 on words with an unseen root–pattern
   pair. With every word spelled by the letter decoder it scores 1.277. The letter decoder
   has one size (3 layers, width 256); a larger one was not tried.
-- Not run yet: the plan's ablations; training on more than 20M of the 67M training words.
+- Not run yet: the plan's ablations; on the whole training text, a second seed, more than
+  5,000 steps and the subword baselines.
 - Not done yet: a human check of the analyzer on Tashkeela.
 
 **Gates (MEGA_PLAN §5 and §6), as measured so far.** Phase 1, the slot model against the
@@ -163,8 +171,8 @@ Phase 0, which has not been reviewed (the M1 prototype was started before it):
   letters, not sound units.
 
 **Phase 1 prototype (M1):** the slot LM against a char-level model with the same backbone,
-both trained on 20M Tashkeela words (25M-parameter backbone, RTX 4090; 5,000 steps unless
-the row says otherwise). Val bits per character, lower is better:
+both trained on 20M Tashkeela words and for 5,000 steps unless the row says otherwise
+(25M-parameter backbone, RTX 4090). Val bits per character, lower is better:
 
 | Model | Val BPC | Train time |
 |---|---|---|
@@ -188,6 +196,8 @@ the row says otherwise). Val bits per character, lower is better:
 | Slot model without the root-and-pattern chain: word memory and letter decoder (E50, one seed) | 1.259 | 30 min |
 | Every word spelled by the letter decoder, ids as input (E50, one seed) | 1.277 | 13 min |
 | Every word spelled by the letter decoder, letters as input (E50, one seed) | 1.306 | 21 min |
+| Slot LM trained on the whole training text, 72M tokens (E51, one seed) | 1.179 | 37 min, with other load on the machine |
+| Char model trained on the whole training text (E51, one seed) | 1.196 | 39 min |
 
 What we have learned so far, in short. One paragraph per experiment is in
 [reports/m1/README.md](reports/m1/README.md), the full log in
@@ -196,7 +206,8 @@ What we have learned so far, in short. One paragraph per experiment is in
 - **Against the char model** (same backbone, a third of the slot model's parameters): level
   at 5,000 steps (1.202 against 1.201), behind at 7,500 steps (1.182 against 1.171), ahead
   at equal training time, and 3.8 times cheaper in forward FLOPs per step (E37 to E40,
-  E48).
+  E48). Trained on the whole text in place of 20M words it is 0.018 ahead at 5,000 steps
+  (1.179 against 1.196, one seed each; E51).
 - **Against subword models:** ahead of BPE and MorphBPE at 32k and 64k tokens in every
   comparison made (E42 to E49). For both tokenizers the smaller vocabulary is better and
   the char model is better than all of them, so 32k BPE is a weak baseline on this text.
@@ -219,6 +230,13 @@ What we have learned so far, in short. One paragraph per experiment is in
   1.277. The char model reaches the slot model's score without any of these parts, at
   3.8 times the forward FLOPs. One seed per model and one letter decoder size; the model
   without the chain was not given the slot model's parameter count.
+- **More text helps on the kind of text that is added (E51).** The whole training text
+  has 3.6 times the tokens of the 20M set, and all of the addition is classical. At the
+  same 5,000 steps both models get better on the classical val documents (slot by 0.066,
+  char by 0.040) and worse on the modern ones (by 0.087 and 0.110), whose share of the
+  training text falls from 4.8% to 1.3%. On all val text the slot model gains 0.023 and
+  the char model nothing. Most of the gain is on text that is not shared word for word
+  with the training documents. One seed each, and 1.1 passes over the text.
 - **What did not help:** the letters of every word as input (E3); a root head that ignores
   the pattern, and mixes of two root heads (E7 to E9, E11, E13, E15); a second root head
   (E27); the pattern transforming the root's input vector (E31); another learning rate
@@ -227,7 +245,8 @@ What we have learned so far, in short. One paragraph per experiment is in
   replaced them.
 - **Every model overfits this text.** Train BPC is 0.76 to 0.84 at 5,000 steps, against
   1.20 to 1.29 on val. Weight decay 0.8 helped both models (1.299 to 1.282 for the slot
-  model, 1.216 to 1.194 for the char model).
+  model, 1.216 to 1.194 for the char model). On the whole text, where 5,000 steps are 1.1
+  passes in place of 4.1, it is 0.83 and 0.87 against 1.18 and 1.20 (E51).
 - **Seeds:** the char model's three seeds span 0.012, the slot model's two 0.001 and the
   subword models' two 0.003 to 0.004. Smaller differences are not results.
 
@@ -300,6 +319,14 @@ uv run --extra train python scripts/train_m1.py --model slot --steps 5000 --wd 0
 `build_slots.py` now writes the corrected roots. The runs up to E37 used slot data built
 before the analyzer fixes; E38 used the same command with `--out data/interim/slots_v2`
 and trained with `--data data/interim/slots_v2`.
+
+By default `build_slots.py` cuts each training document at 1M tokens and stops at 20M.
+E51 used the whole training text (72M tokens; the build took 17 minutes and writes 4.4 GB)
+and trained both models with `--data data/interim/slots_v2_all`:
+
+```powershell
+uv run --extra morph --extra train python scripts/build_slots.py --out data/interim/slots_v2_all --train-words 1000000000000 --doc-cap 1000000000000
+```
 
 Three options take the root-and-pattern parts out, for the ablation of E50: `--spell-only`
 has every word written by the letter decoder alone, and `--inputs letters` builds a word's
