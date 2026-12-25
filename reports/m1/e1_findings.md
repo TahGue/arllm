@@ -2223,3 +2223,141 @@ What this does not show:
   as in E41 and E44.
 - The roots are the analyzer's (about 95% right on the Quranic corpus, not checked by a
   person on this text); val is 23 documents.
+
+## E53: the slot model with the larger backbone
+
+E52 gave BPE 1k a backbone of width 768 and 10 layers, and it scored 1.175 against the
+slot model's 1.202. The slot model had not been run with that backbone. Here it is: the
+slot model of E38 with `--d-model 768 --layers 10` and every other setting as before
+(5,000 steps, `--wd 0.8`, learning rate 1.5e-3, seed 0, the letter decoder at 3 layers and
+width 256), on the full split and on the held-out split of E41. Each batch is in two
+halves (`--accum 2`), as for the larger BPE 1k; the run uses 18 GB of GPU memory.
+
+### All text
+
+| Model | Backbone | Parameters | Val BPC | Train BPC, last step | GFLOPs per step | Train time |
+|---|---|---|---|---|---|---|
+| slot (E38, seeds 0 / 1) | 512 × 8 | 75.5M | 1.202 / 1.203 | 0.76 | 2,376 (1.00) | 26 min |
+| slot | 768 × 10 | 146.5M | 1.185 | 0.72 | 4,481 (1.89) | 27 min |
+| BPE 1k (E52, seeds 0 / 1) | 512 × 8 | 25.7M | 1.212 / 1.209 | 0.82 | 2,503 (1.05) | 12 min |
+| BPE 1k (E52) | 768 × 10 | 71.6M | **1.175** | 0.77 | 6,643 (2.80) | 26 min |
+| char (three seeds 1.194, 1.206, 1.203) | 512 × 8 | 25.4M | 1.201 | 0.83 | 9,101 (3.83) | 38 min |
+
+One seed for each 768 × 10 model.
+
+**With the 768 × 10 backbone for both, BPE 1k is 0.010 ahead of the slot model (1.175
+against 1.185). With the 512 × 8 backbone the slot model was 0.008 ahead.** The larger
+backbone gives the slot model 0.017 and BPE 1k 0.035, counted from the two-seed means of
+the small models.
+
+- The two larger models have the same backbone and the same training time (27 and 26
+  minutes). The slot model uses 0.67 of BPE 1k's forward FLOPs (1.89 against 2.80 times
+  the small slot model's) and has 2.05 times its parameters. Outside the backbone the slot
+  model has 75.7M parameters, where the small one has 50.3M: its tables and heads grow
+  with the width.
+- For the slot model more steps were a better use of FLOPs than the larger backbone. 7,500
+  steps with the small backbone score 1.182 at 1.50 times the FLOPs (E39, 39 minutes); the
+  larger backbone scores 1.185 at 1.89 times (27 minutes). One seed each.
+- Ordered by the forward FLOPs of the whole run: slot 1.202 at 1.00, BPE 1.210 at 1.05,
+  slot 1.182 at 1.50, slot 1.185 at 1.89, BPE 1.179 at 2.11 and 1.175 at 2.80. As in E52,
+  no BPE run reaches the score of a slot run with fewer FLOPs than that run, and no slot
+  run reaches the two best BPE scores.
+
+### Training time
+
+The larger slot model takes the same time per step as the small one (0.320 s against
+0.313). Part of that is the batch split. A 300-step timing of the small slot model with
+the batch in two halves (not kept as a run) took 75 s, against 93 s for the same steps of
+E38 with the batch in one piece and 95 s for the larger model. So the split makes the
+small model 19% faster per step, and the larger backbone then costs 27%. At 75 s per 300
+steps, 5,000 steps of the small model would take 21 minutes; that run was not made.
+
+In a second of training the larger slot model does 14.0 thousand GFLOPs of forward pass,
+against 7.6 for the small one with the batch in one piece and 21.7 for the larger BPE 1k.
+
+### Which words gain
+
+Full split, seed 0, bits per character, the same words for every model:
+
+| Group | Share of characters | slot 512 × 8 | slot 768 × 10 | BPE 1k 512 × 8 | BPE 1k 768 × 10 | char |
+|---|---|---|---|---|---|---|
+| MORPH, word in memory | 44.2% | 0.868 | **0.855** | 0.912 | 0.883 | 0.907 |
+| MORPH, word not in memory | 25.0% | 1.672 | 1.642 | 1.647 | **1.590** | 1.612 |
+| MEMORY | 28.1% | 1.153 | **1.140** | 1.171 | 1.147 | 1.149 |
+| SOUND | 2.7% | 2.815 | 2.831 | 2.517 | **2.429** | 2.510 |
+| all words | 100% | 1.202 | 1.185 | 1.212 | **1.176** | 1.195 |
+
+**BPE 1k gains about twice as much as the slot model in each of the three large groups,
+and on spelled words the slot model does not gain.** The slot model gains 0.013 on
+root-and-pattern words in the memory, 0.030 on those not in it and 0.013 on MEMORY
+words, and loses 0.016 on spelled words. BPE 1k gains 0.029, 0.057, 0.024 and 0.088.
+
+The larger slot model is still ahead on the two groups of frequent words (0.855 against
+0.883, and 1.140 against 1.147), which are 72% of the characters. It is behind on the two
+groups of rare words (1.642 against 1.590, and 2.831 against 2.429).
+
+In the slot model the letters of a word are written by the letter decoder, which stayed
+at 3 layers and width 256. In BPE 1k the backbone itself reads and writes the pieces of a
+word, at 2.5 positions per word. Whether a larger letter decoder would give the slot model
+more of the gain was not tested.
+
+### Unseen root–pattern pairs
+
+Both larger models trained on the held-out split of E41 and scored on its val words. Full
+table: `reports/m1/e53_heldout.md`.
+
+| Model trained without the pairs | Backbone | Unseen pairs (8,709 words) | Rare words on seen pairs (31,849) | All words (233,706) |
+|---|---|---|---|---|
+| slot (E41) | 512 × 8 | **2.018** | 1.716 | 1.243 |
+| slot | 768 × 10 | 2.032 | 1.687 | **1.229** |
+| BPE 1k (E52) | 512 × 8 | 2.148 | 1.682 | 1.262 |
+| BPE 1k (E52) | 768 × 10 | 2.145 | **1.635** | 1.231 |
+| char (E41) | 512 × 8 | 2.068 | 1.650 | 1.242 |
+
+**The larger backbone helps neither model on words with an unseen root–pattern pair: the
+slot model goes from 2.018 to 2.032 and BPE 1k from 2.148 to 2.145. The slot model stays
+ahead there, by 0.11 with the larger backbone and 0.13 with the small one.** On rare words
+whose pair was seen BPE 1k is 0.05 ahead with the larger backbone (1.635 against 1.687).
+On all words of this split the two larger models are level (1.229 and 1.231).
+
+Trained with the pairs, the larger slot model scores 1.291 on the same words and the
+larger BPE 1k 1.287 (small models: 1.322 and 1.337). The difference between a model that
+never saw the pairs and one that did is 0.74 for the larger slot model and 0.86 for the
+larger BPE 1k (small models: 0.70 and 0.81).
+
+### What follows
+
+- The slot model's lead over BPE 1k with the 512 × 8 backbone does not carry over to the
+  larger one. With 768 × 10 for both, BPE 1k is 0.010 ahead on all text in the same
+  training time, with 1.5 times the slot model's FLOPs and half its parameters.
+- No slot run is ahead of a BPE 1k run with as many parameters: BPE 1k at 71.6M (1.175) is
+  ahead of the slot model at 75.5M (1.202) and at 146.5M (1.185). At equal FLOPs the slot
+  model is ahead where it was measured, at the small size (1.202 against 1.210); there is
+  no BPE run at the larger slot model's 1.89 times.
+- What stays at both sizes: the slot model's lead on words with an unseen root–pattern
+  pair (0.13 and 0.11) and on frequent words, and fewer forward FLOPs for the same
+  backbone.
+- A larger backbone is not where the slot model gains most. More steps gave it as much for
+  fewer FLOPs, and the larger backbone gave BPE 1k twice as much.
+
+What this does not show:
+
+- One seed for every 768 × 10 run, slot and BPE, on both splits. The 0.010 is larger than
+  the seed ranges measured with the 512 × 8 backbone (slot 0.001, BPE 0.003 to 0.004), but
+  there is no second seed at this size.
+- One shape, and the settings of the small slot model: learning rate, weight decay, the
+  share of hidden roots and the weight of the canonical derivation were chosen for 512 × 8
+  and not swept here.
+- The letter decoder and the word memory were not made larger.
+- The two larger models are equal in backbone and training time, not in FLOPs or
+  parameters. No slot model was run at 2.80 times the FLOPs, and no BPE model at 146.5M
+  parameters.
+- 5,000 steps. The larger slot model fits the training text more closely than the small
+  one (train BPC 0.72 against 0.76) and was not run longer.
+- The timing with the batch in two halves is 300 steps of the small model. Its 26 minutes
+  and its 1.202 are with the batch in one piece.
+- The 20M-word set only. On the whole training text the slot model gained 0.023 (E51); no
+  BPE model and no larger model was trained on it.
+- Unseen pairs are scored in bits per character on one held-out split, one seed per model.
+- The roots are the analyzer's (about 95% right on the Quranic corpus, not checked by a
+  person on this text); val is 23 documents.

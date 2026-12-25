@@ -124,7 +124,13 @@ are trained on 20M words unless the row says otherwise:
   against the slot model's 75.5M) BPE 1k scores 1.175, which is 0.027 ahead of the slot
   model in the same 26 minutes of training, at 2.8 times the forward FLOPs. Given 10,000
   steps (25 minutes) the small one scores 1.179. One seed each. The larger backbone does
-  not help on unseen pairs (2.145). The slot model was not run with the larger backbone.
+  not help on unseen pairs (2.145).
+- The slot model with the same larger backbone (E53, one seed): 1.185, so BPE 1k is 0.010
+  ahead with the backbone and the training time equal (27 and 26 minutes). The slot
+  model uses 0.67 of BPE 1k's forward FLOPs and has twice its parameters (146.5M). The
+  larger backbone gives the slot model 0.017 and BPE 1k 0.035. On words with an unseen
+  root–pattern pair it helps neither (slot 2.032, BPE 1k 2.145), so the slot model stays
+  0.11 ahead there.
 - The char model (1.201) is ahead of every subword run with the same backbone and steps.
 - The model that reaches these scores writes the pattern and the suffix letter by letter.
   Choosing them from a table, as first planned, was worse (E17, E24).
@@ -133,9 +139,9 @@ are trained on 20M words unless the row says otherwise:
   1.202, level with BPE 32k, and 2.261 against 2.018 on words with an unseen root–pattern
   pair. With every word spelled by the letter decoder it scores 1.277. The letter decoder
   has one size (3 layers, width 256); a larger one was not tried.
-- Not run yet: the plan's ablations; the slot model with the larger backbone that BPE 1k
-  was given; MorphBPE below 32k tokens; on the whole training text, a second seed, more
-  than 5,000 steps and the subword baselines.
+- Not run yet: the plan's ablations; a second seed with the larger backbone; a larger
+  letter decoder; MorphBPE below 32k tokens; on the whole training text, a second seed,
+  more than 5,000 steps and the subword baselines.
 - Not done yet: a human check of the analyzer on Tashkeela.
 
 **Gates (MEGA_PLAN §5 and §6), as measured so far.** Phase 1, the slot model against the
@@ -144,10 +150,10 @@ are given. Which one the gate is read against is open (decisions D7 and D8):
 
 | Condition in the plan | Measured | Status |
 |---|---|---|
-| BPC no higher than BPE at equal parameters and at equal FLOPs, beyond seed noise | Slot 1.202 (two seeds). BPE 32k: 1.260 with the same backbone (two seeds, 0.73 times the slot model's forward FLOPs) and 1.249 at equal parameters (one seed, 1.35 times). BPE 64k: 1.292 (one seed, 0.93 times). BPE 1k: 1.210 with the same backbone (two seeds, 1.05 times) and 1.175 at equal parameters (one seed, 2.80 times) | Holds against BPE 32k and 64k on every run made. Against BPE 1k it holds at equal FLOPs, by 0.008, and does not hold at equal parameters, where the slot model is 0.027 behind. Missing: the slot model at that model's FLOPs, a second seed and a learning-rate sweep at equal parameters, and a sweep for the current slot model |
-| New words and broken plurals: 10 points of accuracy above BPE | Accuracy is not measured and the plurals set is not built. In bits per character on words with an unseen root–pattern pair: slot 2.018, BPE 32k 2.564, BPE 1k 2.148 with the same backbone and 2.145 at equal parameters (one seed each) | Not measured as defined |
+| BPC no higher than BPE at equal parameters and at equal FLOPs, beyond seed noise | Slot 1.202 (two seeds). BPE 32k: 1.260 with the same backbone (two seeds, 0.73 times the slot model's forward FLOPs) and 1.249 at equal parameters (one seed, 1.35 times). BPE 64k: 1.292 (one seed, 0.93 times). BPE 1k: 1.210 with the same backbone (two seeds, 1.05 times) and 1.175 at equal parameters (one seed, 2.80 times). With that larger backbone the slot model scores 1.185 (E53, one seed, 146.5M parameters, 1.89 times) | Holds against BPE 32k and 64k on every run made. Against BPE 1k it holds at equal FLOPs, by 0.008, and does not hold at equal parameters, where the slot model is 0.027 behind. With the larger backbone for both, the slot model is 0.010 behind, with 0.67 of the FLOPs and twice the parameters. Missing: a slot model at 2.80 times the FLOPs, second seeds and a learning-rate sweep with the larger backbone, and a sweep for the current slot model |
+| New words and broken plurals: 10 points of accuracy above BPE | Accuracy is not measured and the plurals set is not built. In bits per character on words with an unseen root–pattern pair: slot 2.018, BPE 32k 2.564, BPE 1k 2.148 with the same backbone and 2.145 at equal parameters; the slot model with the larger backbone 2.032 (one seed each) | Not measured as defined |
 | Half of BPE's positions or fewer | 0.83 of BPE 32k's positions on the training text, 0.75 on val. Of BPE 2k's: 0.49 and 0.47. Of BPE 1k's: 0.39 on both | Not met against BPE 32k, and out of reach there with one position per word on this text. Met against BPE 2k and 1k |
-| Characters per second at least 0.7 of BPE's | Against BPE 32k: 0.50 of the model with the same backbone (26 min against 13), 0.65 to 0.77 of the two at equal parameters (17 and 20 min). Against BPE 1k: 0.47 with the same backbone (12 min) and 0.98 at equal parameters (26 min) | Not met with the same backbone. At equal parameters borderline against BPE 32k and met against BPE 1k. Single timed runs |
+| Characters per second at least 0.7 of BPE's | Against BPE 32k: 0.50 of the model with the same backbone (26 min against 13), 0.65 to 0.77 of the two at equal parameters (17 and 20 min). Against BPE 1k: 0.47 with the same backbone (12 min), 0.98 at equal parameters (26 min), and 0.96 with the larger backbone for both (27 min against 26) | Not met with the 512 × 8 backbone for both. At equal parameters borderline against BPE 32k and met against BPE 1k; met with the 768 × 10 backbone for both. Single timed runs |
 | Ablations F1 to F5 and the morpheme-sequence model M0 | Not run. MorphBPE (E42) is the nearest run to M0. E50 takes out the root-and-pattern chain, which is not one of the plan's ablations: 1.259 against 1.202 | Open |
 
 Phase 0, which has not been reviewed (the M1 prototype was started before it):
@@ -219,6 +225,7 @@ both trained on 20M Tashkeela words and for 5,000 steps unless the row says othe
 | BPE 2k with 10 layers, at the slot model's FLOPs (E52, one seed) | 1.211 | 12 min |
 | BPE 1k at 72M parameters, width 768, 10 layers (E52, one seed; batch in two halves) | 1.175 | 26 min |
 | BPE 1k, same backbone, 10,000 steps (E52, one seed) | 1.179 | 25 min |
+| Slot LM with the 768 × 10 backbone, 146.5M parameters (E53, one seed; batch in two halves) | 1.185 | 27 min |
 
 What we have learned so far, in short. One paragraph per experiment is in
 [reports/m1/README.md](reports/m1/README.md), the full log in
@@ -238,12 +245,19 @@ What we have learned so far, in short. One paragraph per experiment is in
   parameter count (1.175, at 2.8 times the FLOPs) or its training time (1.179 after
   10,000 steps, at 2.1 times the FLOPs), one seed each. Per FLOP the slot model is not
   behind, per minute it is: in a second of training it does 0.35 to 0.45 times the
-  forward FLOPs of BPE 1k and the char model. The slot model was not run with the
-  larger backbone, and MorphBPE was not tried below 32k.
+  forward FLOPs of BPE 1k and the char model. MorphBPE was not tried below 32k.
+- **A larger backbone helps BPE 1k twice as much as the slot model (E53).** With width
+  768 and 10 layers for both, the slot model scores 1.185 and BPE 1k 1.175: BPE 1k is
+  0.010 ahead in the same training time, with 1.5 times the slot model's FLOPs and half
+  its parameters. The slot model stays ahead on frequent words and on unseen
+  root–pattern pairs. Its letter decoder was left at its size. For the slot model,
+  7,500 steps with the small backbone gave as much (1.182) for fewer FLOPs. One seed
+  each.
 - **Unseen root–pattern pairs:** the slot model is 0.04 to 0.05 ahead of the char model
-  (E25, E26, E35, E41), 0.55 ahead of BPE 32k (E44) and 0.13 ahead of BPE 1k, with the
-  small backbone and with the larger one (E52). On rare words whose pair was seen, the
-  char model is 0.07 ahead and BPE 1k 0.03 (0.08 with the larger backbone).
+  (E25, E26, E35, E41), 0.55 ahead of BPE 32k (E44) and 0.13 ahead of BPE 1k (E52). A
+  larger backbone helps neither model on these words; with it for both, the slot model
+  is 0.11 ahead (E53). On rare words whose pair was seen, the char model is 0.07 ahead
+  and BPE 1k 0.03 (0.05 with the larger backbone for both).
 - **What made the slot model work was letting it write letters.** First the fallbacks:
   summing a word's probability over the ways to produce it, and a better letter decoder
   (E4, E5: 1.282 to 1.227). Then the root-and-pattern route itself: writing the pattern
@@ -399,7 +413,8 @@ uv run --extra train python scripts/train_m1.py --model bpe --tokens data/interi
 ```
 
 E52 used smaller vocabularies (`--vocab 16000` down to `--vocab 1000`) and trained the 1k
-one with a larger backbone as well:
+one with a larger backbone as well. E53 trained the slot model with the same three
+options (`--d-model 768 --layers 10 --accum 2`) added to its command above:
 
 ```powershell
 uv run --extra train python scripts/build_bpe.py --vocab 1000 --out data/interim/bpe/bpe1k
