@@ -38,7 +38,7 @@ and the letter decoder: 1.259 against 1.202 on all text, 2.261 against 2.018 on 
 pairs. With every word spelled by the letter decoder: 1.277.
 
 On §4: the model as built has 75.5M parameters, not 47M. The baselines do not have the
-same total: the char model has 25.4M, the subword models 41.6M (32k tokens) to 76.2M. On
+same total: the char model has 25.4M, the subword models 25.7M (1k tokens) to 76.2M. On
 §5: M0 and M1 are done, M2 and M3 were tried as above, M4 to M8 are not started.
 
 ---

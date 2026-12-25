@@ -1989,3 +1989,237 @@ What this does not show:
 - The slot run's time is not a measurement (above).
 - The roots are the analyzer's (about 95% right on the Quranic corpus, not checked by a
   person on this text), now also for the 355,000 word forms it had not seen.
+
+## E52: BPE with smaller vocabularies
+
+E49 found that 64k tokens are worse than 32k for both subword tokenizers and noted that no
+vocabulary below 32k had been tried. Here the BPE tokenizer is rebuilt with 16,000, 8,000,
+4,000, 2,000 and 1,000 tokens on the train words of the full split (the builder of E42: 460
+single symbols, which are the characters of the text and 256 byte values, and merges for
+the rest), and one model is trained on each with the E42 settings: the same 25.2M
+backbone, a context of as many tokens as cover 1,536 characters, batch 78, 5,000 steps,
+`--wd 0.8`, learning rate 1.5e-3, seed 0. FLOPs are counted as in E48, relative to the
+slot model's 2,376 GFLOPs per step.
+
+### All text
+
+| Model | Tokens per word, train / val | Context, tokens | Parameters | Val BPC | Train BPC, last step | GFLOPs per step | Train time |
+|---|---|---|---|---|---|---|---|
+| BPE 64k (E49) | 1.12 / 1.23 | 236 | 57.9M | 1.292 | 0.77 | 2,204 (0.93) | 21 min |
+| BPE 32k (E42, seed 0; two seeds 1.260) | 1.21 / 1.33 | 254 | 41.6M | 1.262 | 0.78 | 1,729 (0.73) | 13 min |
+| BPE 16k | 1.33 / 1.47 | 279 | 33.4M | 1.243 | 0.80 | 1,551 (0.65) | 10 min |
+| BPE 8k | 1.50 / 1.65 | 314 | 29.3M | 1.231 | 0.81 | 1,559 (0.66) | 9 min |
+| BPE 4k | 1.72 / 1.86 | 360 | 27.2M | 1.221 | 0.82 | 1,694 (0.71) | 9 min |
+| BPE 2k (seeds 0 / 1) | 2.03 / 2.13 | 425 | 26.2M | 1.217 / 1.221 | 0.82 | 1,967 (0.83) | 10 min |
+| BPE 1k (seeds 0 / 1) | 2.54 / 2.57 | 534 | 25.7M | 1.212 / 1.209 | 0.82 | 2,503 (1.05) | 12 min |
+| slot (E38, seeds 0 / 1) | 1 | 256 | 75.5M | **1.202** / 1.203 | 0.76 | 2,376 (1.00) | 26 min |
+| char (three seeds 1.194, 1.206, 1.203) | 7.3 / 6.5 | 1,536 | 25.4M | 1.201 | 0.83 | 9,101 (3.83) | 38 min |
+
+A word here is a slot: an Arabic word or one non-Arabic character.
+
+**BPE gets better as the vocabulary shrinks, from 1.292 at 64k to 1.210 at 1k (mean of two
+seeds). The slot model (1.202) is 0.008 ahead of BPE 1k, where it was 0.058 ahead of BPE
+32k.** The steps from each size to its half are 0.032, 0.017, 0.012, 0.010, 0.002 and 0.009 (on the means where
+there are two seeds). The two seeds of BPE 1k (1.212, 1.209) and of the slot model (1.202,
+1.203) do not overlap; the closest pair is 0.006 apart. The two seeds of BPE 2k (1.217,
+1.221) span the BPE 4k run (1.221), so 2k and 4k are not separated; 1k is below both.
+
+The char model is where this line ends: it is the same model on the single symbols, with
+no merges at all, and scores 1.201. BPE 1k has 540 merges.
+
+Train BPC goes the other way. The larger the vocabulary, the better the model fits the
+training text (0.77 at 64k, 0.82 at 1k) and the worse it does on val.
+
+Forward FLOPs are lowest at 8k and 16k (0.66 and 0.65 times the slot model's). Above that the output
+table costs more, below that the sequences get longer. **BPE 1k is the BPE model at the
+slot model's FLOPs (1.05 times): 1.210 against 1.202.** It trains in 12 minutes against
+26.
+
+The slot model has 0.83 of BPE 32k's positions on the training text, 0.49 of BPE 2k's and
+0.39 of BPE 1k's (0.75, 0.47 and 0.39 on val).
+
+### Which words gain
+
+The val words by how the slot data routes them (models of the table above, seed 0; bits
+per character; the same words for every model):
+
+| Group | Words | Share of characters | BPE 64k | BPE 32k | BPE 16k | BPE 8k | BPE 4k | BPE 2k | BPE 1k | slot | char |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| MORPH, word in memory | 75,965 | 44.2% | 0.915 | 0.910 | 0.912 | 0.911 | 0.910 | 0.915 | 0.912 | **0.868** | 0.907 |
+| MORPH, word not in memory | 37,495 | 25.0% | 1.907 | 1.810 | 1.753 | 1.716 | 1.682 | 1.660 | 1.647 | 1.672 | **1.612** |
+| MEMORY | 115,186 | 28.1% | 1.178 | 1.183 | 1.169 | 1.166 | 1.165 | 1.171 | 1.171 | 1.153 | **1.149** |
+| SOUND | 5,060 | 2.7% | 2.960 | 2.780 | 2.727 | 2.661 | 2.621 | 2.546 | 2.517 | 2.815 | **2.510** |
+| all words | 233,706 | 100% | 1.292 | 1.262 | 1.243 | 1.231 | 1.221 | 1.217 | 1.212 | 1.202 | **1.195** |
+
+**The vocabulary size matters mostly for the words outside the 30,000 most frequent.** On
+the two groups of frequent words BPE hardly moves with the size (0.910 to 0.915, and
+1.165 to 1.183). On root-and-pattern words that are not in the memory it goes from 1.907
+to 1.647, and on spelled words from 2.960 to 2.517.
+
+BPE 1k is ahead of the slot model on the rare words (1.647 against 1.672, and 2.517
+against 2.815) and behind it on the frequent ones (0.912 against 0.868, and 1.171 against
+1.153). The char model is ahead of both on the rare words.
+
+Between model kinds the groups are not cut at exactly the same place: the cost of ending a
+word falls on the next word for the subword models and on the word itself for the char
+model (E44).
+
+### Unseen root–pattern pairs
+
+BPE 1k, 2k and 4k trained on the held-out split of E41 (tokenizers rebuilt on its train
+words), scored on the same val words as E41 and E44. Full table:
+`reports/m1/e52_heldout.md`.
+
+| Model trained without the pairs | Unseen pairs (8,709 words) | Rare words on seen pairs (31,849) | All words (233,706) |
+|---|---|---|---|
+| slot (E41) | **2.018** | 1.716 | 1.243 |
+| char (E41) | 2.068 | **1.650** | **1.242** |
+| BPE 1k | 2.148 | 1.682 | 1.262 |
+| BPE 2k | 2.165 | 1.699 | 1.267 |
+| BPE 4k | 2.254 | 1.726 | 1.280 |
+| BPE 32k (E44) | 2.564 | 1.854 | 1.337 |
+
+The same words under the models trained on the full split, which saw the pairs:
+
+| Model trained with the pairs | Unseen pairs | Rare words on seen pairs | All words |
+|---|---|---|---|
+| slot (E38) | 1.322 | 1.699 | 1.202 |
+| char | **1.318** | **1.640** | **1.195** |
+| BPE 1k | 1.337 | 1.677 | 1.212 |
+| BPE 2k | 1.338 | 1.690 | 1.217 |
+| BPE 4k | 1.349 | 1.712 | 1.221 |
+| BPE 8k | 1.362 | 1.750 | 1.231 |
+| BPE 16k | 1.379 | 1.787 | 1.243 |
+| BPE 32k (E42) | 1.400 | 1.848 | 1.262 |
+
+**On words with an unseen root–pattern pair the slot model is 0.13 ahead of BPE 1k (2.018
+against 2.148); against BPE 32k it was 0.55.** The char model (2.068) lies between the
+two. On rare words whose pair was seen, BPE 1k (1.682) is ahead of the slot model (1.716)
+and behind the char model (1.650).
+
+On all words of this split BPE 1k is 0.019 behind the slot model, against 0.010 on the
+full split (seed 0 of each).
+
+### A larger BPE model, and a longer run
+
+Three more runs give the best small vocabularies what the slot model has more of: FLOPs,
+parameters, or training time.
+
+| Model | Parameters | Steps | Val BPC | Train BPC, last step | GFLOPs per step | Forward FLOPs of the whole run | Train time |
+|---|---|---|---|---|---|---|---|
+| slot (E38, seeds 0 / 1) | 75.5M | 5,000 | 1.202 / 1.203 | 0.76 | 2,376 (1.00) | 1.00 | 26 min |
+| BPE 1k, 512 × 8 (seeds 0 / 1) | 25.7M | 5,000 | 1.212 / 1.209 | 0.82 | 2,503 (1.05) | 1.05 | 12 min |
+| BPE 2k, 512 × 10 | 32.5M | 5,000 | 1.211 | 0.81 | 2,442 (1.03) | 1.03 | 12 min |
+| BPE 1k, 768 × 10 | 71.6M | 5,000 | **1.175** | 0.77 | 6,643 (2.80) | 2.80 | 26 min |
+| BPE 1k, 512 × 8, 10,000 steps | 25.7M | 10,000 | 1.179 | 0.77 | 2,503 (1.05) | 2.11 | 25 min |
+| slot, 7,500 steps (E39) | 75.5M | 7,500 | 1.182 | 0.72 | 2,376 (1.00) | 1.50 | 39 min |
+| char (three seeds 1.194, 1.206, 1.203) | 25.4M | 5,000 | 1.201 | 0.83 | 9,101 (3.83) | 3.83 | 38 min |
+| char, 7,500 steps (E40) | 25.4M | 7,500 | 1.171 | 0.80 | 9,101 (3.83) | 5.75 | 57 min |
+
+One seed where one number is given. The FLOPs of the whole run are GFLOPs per step times
+steps, relative to the slot model's 5,000-step run. The 768 × 10 run has each batch in two
+halves (`--accum 2`), like the char runs' three.
+
+- **At the slot model's FLOPs the slot model is ahead by 0.008 to 0.009.** Two more layers
+  bring BPE 2k from 1.219 (two seeds) to 1.211 at 1.03 times the slot model's FLOPs, the
+  same score as BPE 1k with 8 layers at 1.05 times. Both are behind the slot model's 1.202.
+- **At the slot model's parameter count BPE 1k is ahead by 0.027.** With a backbone of
+  width 768 and 10 layers the model has 71.6M parameters, nearly all in the backbone, and
+  scores 1.175. It uses 2.80 times the slot model's forward FLOPs and the same 26 minutes.
+  At 32k tokens, growing the model to about 75M parameters gained 0.010 for BPE and 0.012
+  for MorphBPE, with the better of two shapes each (E47). Here it gains 0.035, with the
+  one shape tried.
+- **In the slot model's training time BPE 1k is ahead by 0.023.** The 8-layer model runs
+  10,000 steps in 25 minutes and scores 1.179. That is 2.11 times the slot model's
+  forward FLOPs.
+- **Per FLOP the slot model is not behind; per minute it is.** Ordered by the FLOPs of the
+  whole run: slot 1.202 at 1.00, BPE 1.210 at 1.05, slot 1.182 at 1.50, BPE 1.179 at 2.11
+  and 1.175 at 2.80. No BPE run reaches the score of a slot run with fewer FLOPs than
+  that run. But the slot model does 7.6 thousand GFLOPs of forward pass per second of
+  training, against 16.9 for BPE 1k, 21.7 for the 768 × 10 model and 20.0 for the char
+  model. Where its time goes was not measured.
+
+The larger BPE 1k model on the held-out split, with the models of the tables above:
+
+| Model trained without the pairs | Parameters | Unseen pairs (8,709 words) | Rare words on seen pairs (31,849) | All words (233,706) |
+|---|---|---|---|---|
+| slot (E41) | 75.4M | **2.018** | 1.716 | 1.243 |
+| char (E41) | 25.4M | 2.068 | 1.650 | 1.242 |
+| BPE 1k, 512 × 8 | 25.7M | 2.148 | 1.682 | 1.262 |
+| BPE 1k, 768 × 10 | 71.6M | 2.145 | **1.635** | **1.231** |
+
+**The larger backbone gives 0.003 on words with an unseen root–pattern pair: 2.145
+against 2.148 for the small one. The slot model stays 0.13 ahead there (2.018), and the
+BPE model uses 2.8 times its FLOPs.** On the rest the larger BPE model is ahead: 1.635 against 1.716
+on rare words whose pair was seen (the char model: 1.650), and 1.231 against 1.243 on
+all words of this split.
+
+Trained with the pairs, the larger BPE model scores 1.287 on the same words (slot 1.322,
+char 1.318, BPE 1k 1.337). The difference between a model that never saw the pairs and
+one that did is 0.70 for the slot model, 0.75 for the char model, 0.81 for BPE 1k and
+0.86 for the larger BPE 1k. The two models of each line are trained on different
+splits, the held-out one with 2.7% fewer tokens.
+
+The val words by group for these models (full split, seed 0):
+
+| Group | Share of characters | slot | BPE 1k | BPE 2k, 512 × 10 | BPE 1k, 768 × 10 | BPE 1k, 10,000 steps | char |
+|---|---|---|---|---|---|---|---|
+| MORPH, word in memory | 44.2% | **0.868** | 0.912 | 0.909 | 0.883 | 0.884 | 0.907 |
+| MORPH, word not in memory | 25.0% | 1.672 | 1.647 | 1.649 | **1.590** | 1.593 | 1.612 |
+| MEMORY | 28.1% | 1.153 | 1.171 | 1.171 | **1.147** | 1.156 | 1.149 |
+| SOUND | 2.7% | 2.815 | 2.517 | 2.541 | **2.429** | 2.449 | 2.510 |
+| all words | 100% | 1.202 | 1.212 | 1.211 | **1.176** | 1.180 | 1.195 |
+
+The slot model stays ahead of every model on root-and-pattern words that are in the
+memory (0.868 against 0.883), 44% of the characters. The larger and the longer-trained
+BPE 1k are ahead of it on the other three groups.
+
+### What follows
+
+- The 32k BPE that the plan names is a weak baseline on this text. The best BPE vocabulary
+  found is the smallest one tried, 1,000 tokens, and the char model, which has no merges,
+  is better still with the same backbone and steps (1.201 against 1.210).
+- Against BPE 1k the plan's condition "BPC no higher than BPE at equal parameters and at
+  equal FLOPs" holds at equal FLOPs, by 0.008 with two seeds each, and does not hold at
+  equal parameters, where the slot model is 0.027 behind (one seed). The BPE model of equal
+  parameters uses 2.8 times the slot model's FLOPs. Which baseline the gate is read
+  against is open decision D8 in MEGA_PLAN §14.
+- What no BPE run takes away is the slot model's lead on words with an unseen root–pattern
+  pair: 0.13, the same against the small and the large BPE 1k. On root-and-pattern words
+  that are in the memory it is also ahead of every model here.
+- In a second of training the slot model does 0.35 to 0.45 times the forward FLOPs of BPE
+  1k, of the 768 × 10 model and of the char model. That is why the comparison at equal
+  FLOPs and the one at equal training time give opposite answers.
+- Against BPE 1k the slot model has 0.39 of the positions, and 0.49 against BPE 2k. The
+  plan's density target (half of BPE's positions or fewer) is met against these and not
+  against the 32k BPE it names (0.83). This belongs to open decision D7.
+
+What this does not show:
+
+- Two seeds for BPE 1k and BPE 2k with 8 layers; one seed for every other new run. That
+  includes the 768 × 10 model (the 0.027), the 10,000-step run (the 0.023), the 10-layer
+  BPE 2k and all held-out runs. The seed ranges measured for BPE are 0.003 to 0.004.
+- The slot model was not given the larger backbone or the 10,000 steps. There is no slot
+  run at 2.8 times its FLOPs, and its longest run is 7,500 steps (1.182 in 39 minutes,
+  E39). Whether the slot model gains as much from a larger backbone as BPE 1k does is not
+  known.
+- One shape for the model of equal parameters (768 × 10) and one for the model of equal
+  FLOPs (BPE 2k, 512 × 10), both chosen before the runs. No learning-rate sweep at these
+  vocabularies or sizes; 1.5e-3 comes from the sweep at 32k (E43).
+- Nothing between 1,000 tokens and the char model's 462 symbols, so where the line turns,
+  if it does, is not known.
+- MorphBPE below 32k was not tried. At 32k and 64k it was ahead of BPE.
+- Parameters are counted in total. The slot model has 25.2M of its 75.5M in the backbone
+  and the rest in tables and heads; the 768 × 10 BPE model has 70.8M of 71.6M in the
+  backbone.
+- Training times are single runs. Where the slot model's time goes was not profiled, so
+  how much of its 0.35 to 0.45 is the model and how much the code is not known. The
+  768 × 10 runs have each batch in two halves.
+- Every subword model sees 1,536 characters of context and the slot model 256 words, as
+  in E42.
+- The 20M-word set only. On the whole training text the slot model gained 0.023 and the
+  char model nothing (E51); no BPE model was trained on it.
+- Unseen pairs are scored in bits per character on one held-out split, one seed per model,
+  as in E41 and E44.
+- The roots are the analyzer's (about 95% right on the Quranic corpus, not checked by a
+  person on this text); val is 23 documents.
